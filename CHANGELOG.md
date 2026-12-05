@@ -6,7 +6,7 @@ Assistant 2026.11) bieten sie als Update an.
 Versionsnummern nach [Semantic Versioning](https://semver.org/lang/de/): Solange die Hauptversion 0 ist, kann jede
 Nebenversion (0.x.0) Namen, Entitäten oder Einstellungen ändern.
 
-## [0.21.1] – unveröffentlicht
+## [0.21.1] – 2026-12-05
 
 ### Geändert
 - **Kosten-Zeitstrahl ohne Beschriftung am rechten Rand:** Die Vergleichslinien anderer Heizsysteme tragen keine
@@ -317,7 +317,8 @@ Enthält auch alle Änderungen aus 0.16.0 (nicht einzeln veröffentlicht, siehe 
 
 - Erster öffentlicher Stand (damals „WP-Audit“, Entwicklungsversion).
 
-[Unveröffentlicht]: https://github.com/NuckNuck/air-water-heatpump-audit/compare/v0.17.0...HEAD
+[Unveröffentlicht]: https://github.com/NuckNuck/air-water-heatpump-audit/compare/v0.21.1...HEAD
+[0.21.1]: https://github.com/NuckNuck/air-water-heatpump-audit/releases/tag/v0.21.1
 [0.17.0]: https://github.com/NuckNuck/air-water-heatpump-audit/releases/tag/v0.17.0
 [0.11.0]: https://github.com/NuckNuck/air-water-heatpump-audit/releases/tag/v0.11.0
 [0.10.2]: https://github.com/NuckNuck/air-water-heatpump-audit/releases/tag/v0.10.2
