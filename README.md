@@ -237,7 +237,7 @@ sie bleiben also auch erhalten, wenn Home Assistant die alten Rohdaten löscht. 
 ersten Tag, an dem Messwerte ankamen; Lücken danach bleiben sichtbar. Oben wählt man den gezeigten Zeitraum: 3 Tage, 7 Tage, 30 Tage,
 90 Tage (Vorgabe, änderbar mit der Kartenoption `range`), 1 Jahr oder alles; der Browser merkt sich die Auswahl. Im
 Kosten-Zeitstrahl zeigt eine durchgezogene Linie den Wärmepreis der früheren Heizung, die gestrichelten Linien die
-aktuellen Marktpreise anderer Heizsysteme, jeweils mit Beschriftung an der Linie.
+aktuellen Marktpreise anderer Heizsysteme; welche Linie wofür steht, zeigt die Legende.
 
 ## Was brauche ich?
 

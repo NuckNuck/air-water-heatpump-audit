@@ -6,6 +6,13 @@ Assistant 2026.11) bieten sie als Update an.
 Versionsnummern nach [Semantic Versioning](https://semver.org/lang/de/): Solange die Hauptversion 0 ist, kann jede
 Nebenversion (0.x.0) Namen, Entitäten oder Einstellungen ändern.
 
+## [Unveröffentlicht]
+
+### Geändert
+- **Kosten-Zeitstrahl ohne Beschriftung am rechten Rand:** Die Vergleichslinien anderer Heizsysteme tragen keine
+  Beschriftung mehr im Diagramm; Name und letzter Wert stehen in der Legende. Die jüngsten Tage am rechten Rand sind
+  dadurch wieder gut lesbar.
+
 ## [0.21.0] – 2026-11-18
 
 ### Geändert
