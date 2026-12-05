@@ -877,7 +877,6 @@ const TL_TEXT = {
     asOf: "Stand",
     refsIntro: "Gestrichelt: Wärmepreis anderer Heizsysteme (Brennstoffpreis ÷ Nutzungsgrad).",
     previous: (sys, v) => `Ihre frühere Heizung${sys ? ` (${sys})` : ""}: ${v}`,
-    market: "Markt",
     previousLegend: "Durchgezogen: Ihre frühere Heizung (Preis laut Ihren Angaben ÷ Nutzungsgrad, ohne Toleranz).",
     range: { label: "Zeitraum", 3: "3 Tage", 7: "7 Tage", 30: "30 Tage", 90: "90 Tage", 365: "1 Jahr", all: "Alles" },
     fixedCharges: { included: "inkl. Grundpreis", added: "inkl. Grundpreis", missing_heat: "ohne Grundpreis" },
@@ -943,7 +942,6 @@ const TL_TEXT = {
     asOf: "as of",
     refsIntro: "Dashed: heat price of other heating systems (fuel price ÷ efficiency).",
     previous: (sys, v) => `Your previous heating${sys ? ` (${sys})` : ""}: ${v}`,
-    market: "market",
     previousLegend: "Solid: your previous heating (price as entered ÷ efficiency, without tolerance).",
     range: { label: "Period", 3: "3 days", 7: "7 days", 30: "30 days", 90: "90 days", 365: "1 year", all: "All" },
     fixedCharges: { included: "incl. standing charge", added: "incl. standing charge", missing_heat: "without standing charge" },
@@ -1245,7 +1243,6 @@ class AirWaterAuditTimelineCard extends ProgressMixin(HTMLElement) {
         open = true;
       });
       // Frühere Heizung: durchgezogene Linie über die ganze Breite, links beschriftet (Spezifikation 7.2)
-      const labels = [];  // rechte Beschriftungen der Vergleichslinien, werden unten gestapelt
       const label = (x, yy, anchor, color, text) =>
         `<text class="inline" x="${x}" y="${yy}" text-anchor="${anchor}" style="fill:${color}">${esc(text)}</text>`;
       let labelSvg = "";
@@ -1256,28 +1253,18 @@ class AirWaterAuditTimelineCard extends ProgressMixin(HTMLElement) {
         svg += `<line x1="${xl}" x2="${xr}" y1="${py}" y2="${py}" stroke="${color}" stroke-width="2"><title>${esc(text)}</title></line>`;
         labelSvg += label(xl + 4, py - 4, "start", color, text);
       }
-      // Vergleichslinien anderer Heizsysteme unter der eigenen Linie, am rechten Ende beschriftet
+      // Vergleichslinien anderer Heizsysteme unter der eigenen Linie; benannt sind sie in der Legende, damit die
+      // jüngsten Tage am rechten Rand frei bleiben
       for (const r of refs) {
-        let rp = "", ro = false, last = null;
+        let rp = "", ro = false;
         days.forEach((d) => {
           const v = d[audit]?.references?.[r.id];
           if (v === null || v === undefined) { ro = false; return; }
           rp += `${ro ? "L" : "M"}${geo.x(d.start).toFixed(1)},${y(v).toFixed(1)}L${geo.x(d.end).toFixed(1)},${y(v).toFixed(1)}`;
           ro = true;
-          last = { x: geo.x(d.end), v };
         });
         if (!rp) continue;
         svg += `<path d="${rp}" fill="none" stroke="${r.color}" stroke-width="2" stroke-dasharray="${r.dash}"><title>${esc(this._refLabel(r, t))}</title></path>`;
-        labels.push({ x: last.x - 2, y: y(last.v) - 4, color: r.color,
-          // Stromdirektheizung rechnet mit dem eigenen Haushaltsstrompreis, alle anderen mit Marktpreisen
-          text: `${t.systems[r.system] ?? r.system}${r.system === "direct_electric" ? "" : ` (${t.market})`} ${this._fmt(last.v, scale.decimals)}` });
-      }
-      // Von oben nach unten stapeln: jede Beschriftung mindestens 11 px unter der vorigen, nichts fällt weg
-      let floor = top + 9;
-      for (const l of labels.sort((p, q) => p.y - q.y)) {
-        l.y = Math.max(l.y, floor);
-        floor = l.y + 11;
-        labelSvg += label(l.x, l.y, "end", l.color, l.text);
       }
       svg += `<path d="${path}" fill="none" stroke="var(--primary-text-color)" stroke-opacity=".55" stroke-width="1.5"/>`;
       days.forEach((d, i) => {
