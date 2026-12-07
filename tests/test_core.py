@@ -1555,6 +1555,54 @@ class CostTest(unittest.TestCase):
         self.assertIn("Klasse A+", r.text)
         self.assertEqual([k1.energy_class(x) for x in (29, 30, 99, 250)], ["A+", "A", "C", "H"])
 
+    def _projection_inputs(self, spread: bool):
+        from audit_core import days
+        tz = "Europe/Berlin"
+        rows, outdoor = [], []
+        for i in range(14):
+            mean = -2.0 + (i if spread else 0.1 * i)  # Spannweite 13 K bzw. 1,3 K
+            r = self.rows(1, start_day=i)[0]
+            g = 20 - mean
+            r["electricity_kwh"], r["heat_kwh"] = 3.0 + 0.5 * g, 10.0 + 1.6 * g
+            rows.append(r)
+            outdoor.append((days.parse(r["day"], tz), mean))
+        return rows, outdoor, tz
+
+    def test_annual_cost_details_publish_electricity_coefficients(self):
+        from audit_core import cost as k1
+        rows, outdoor, tz = self._projection_inputs(spread=True)
+        costs = {r["day"]: r["electricity_kwh"] * 0.25 for r in rows}
+        d = k1.check_annual_cost(rows, outdoor, costs, self.MASTER, tz, 0).details
+        self.assertAlmostEqual(d["electricity_base_kwh_day"], 3.0, places=3)
+        self.assertAlmostEqual(d["electricity_kwh_per_degree_day"], 0.5, places=3)
+        self.assertEqual(d["annual_degree_days"], 3500)
+
+    def test_annual_cost_coefficients_reproduce_annual_electricity(self):
+        from audit_core import cost as k1
+        for spread in (True, False):
+            rows, outdoor, tz = self._projection_inputs(spread)
+            costs = {r["day"]: r["electricity_kwh"] * 0.25 for r in rows}
+            d = k1.check_annual_cost(rows, outdoor, costs, self.MASTER, tz, 0).details
+            year = (365 * d["electricity_base_kwh_day"]
+                    + d["electricity_kwh_per_degree_day"] * d["annual_degree_days"])
+            self.assertAlmostEqual(year, d["electricity_kwh"], delta=1.5, msg=f"spread={spread}")
+
+    def test_annual_cost_ratio_method_has_zero_base_load(self):
+        from audit_core import cost as k1
+        rows, outdoor, tz = self._projection_inputs(spread=False)
+        costs = {r["day"]: r["electricity_kwh"] * 0.25 for r in rows}
+        d = k1.check_annual_cost(rows, outdoor, costs, self.MASTER, tz, 0).details
+        self.assertEqual(d["method"], "ratio")
+        self.assertEqual(d["electricity_base_kwh_day"], 0)
+
+    def test_annual_cost_not_assessable_has_no_coefficients(self):
+        from audit_core import cost as k1
+        rows, outdoor, tz = self._projection_inputs(spread=True)
+        r = k1.check_annual_cost(rows[:2], outdoor, {}, self.MASTER, tz, 0)
+        self.assertEqual(r.verdict, NOT_ASSESSABLE)
+        self.assertFalse({"electricity_base_kwh_day", "electricity_kwh_per_degree_day", "annual_degree_days"}
+                         & r.details.keys())
+
     def test_price_timing_and_grid_lock(self):
         from audit_core import cost as k1
         week = 7 * 24 * H
