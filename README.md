@@ -487,9 +487,9 @@ entfernen.
   `sensor.air_water_heatpump_audit_cop_365_days` (Arbeitszahl der letzten 365 Tage, Attribute `days`, `first_day`,
   `last_day`, `heat_kwh`, `electricity_kwh`, `complete`; Spezifikation 4.3).
 - K2-Attribute für Dashboards: `details` des Prüfungs-Sensors K2 (`annual_cost`) enthält neben dem
-  Jahresergebnis die Kennwerte der Stromgeraden `electricity_base_kwh_day` (Grundlast, kWh/Tag),
-  `electricity_kwh_per_degree_day` (kWh je Gradtag) und `annual_degree_days`. Monatsprognose =
-  Grundlast × Tage + Steigung × Monatsgradtage; 365 × Grundlast + Steigung × `annual_degree_days` ergibt
+  Jahresergebnis die Kennwerte der Stromgeraden `electricity_base_wh_day` (Grundlast, Wh/Tag),
+  `electricity_wh_per_degree_day` (Wh je Gradtag, beide ganze Zahlen) und `annual_degree_days`. Monatsprognose =
+  Grundlast × Tage + Steigung × Monatsgradtage; (365 × Grundlast + Steigung × `annual_degree_days`) / 1000 ergibt
   `electricity_kwh` (bis auf Rundung). Bei grober Hochrechnung ist die Grundlast 0, bei nicht bewertbarem K2 fehlen
   die Keys.
 - Fortschritt eines Laufs: WebSocket-Abo `air_water_heatpump_audit/progress/subscribe` (Spezifikation 8.1).

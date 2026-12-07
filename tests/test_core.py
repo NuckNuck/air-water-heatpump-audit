@@ -1573,8 +1573,8 @@ class CostTest(unittest.TestCase):
         rows, outdoor, tz = self._projection_inputs(spread=True)
         costs = {r["day"]: r["electricity_kwh"] * 0.25 for r in rows}
         d = k1.check_annual_cost(rows, outdoor, costs, self.MASTER, tz, 0).details
-        self.assertAlmostEqual(d["electricity_base_kwh_day"], 3.0, places=3)
-        self.assertAlmostEqual(d["electricity_kwh_per_degree_day"], 0.5, places=3)
+        self.assertEqual(d["electricity_base_wh_day"], 3000)
+        self.assertEqual(d["electricity_wh_per_degree_day"], 500)
         self.assertEqual(d["annual_degree_days"], 3500)
 
     def test_annual_cost_coefficients_reproduce_annual_electricity(self):
@@ -1583,9 +1583,22 @@ class CostTest(unittest.TestCase):
             rows, outdoor, tz = self._projection_inputs(spread)
             costs = {r["day"]: r["electricity_kwh"] * 0.25 for r in rows}
             d = k1.check_annual_cost(rows, outdoor, costs, self.MASTER, tz, 0).details
-            year = (365 * d["electricity_base_kwh_day"]
-                    + d["electricity_kwh_per_degree_day"] * d["annual_degree_days"])
-            self.assertAlmostEqual(year, d["electricity_kwh"], delta=1.5, msg=f"spread={spread}")
+            year = (365 * d["electricity_base_wh_day"]
+                    + d["electricity_wh_per_degree_day"] * d["annual_degree_days"]) / 1000
+            # Rundungsgrenze: je Kennwert höchstens 0,5 Wh, einmal je Tag bzw. je Gradtag
+            bound = (365 + d["annual_degree_days"]) * 0.5 / 1000
+            self.assertAlmostEqual(year, d["electricity_kwh"], delta=bound, msg=f"spread={spread}")
+
+    def test_annual_cost_coefficients_survive_attribute_rounding(self):
+        from audit_core import cost as k1
+        from audit_core.result import round_floats
+        rows, outdoor, tz = self._projection_inputs(spread=True)
+        costs = {r["day"]: r["electricity_kwh"] * 0.25 for r in rows}
+        d = k1.check_annual_cost(rows, outdoor, costs, self.MASTER, tz, 0).details
+        rounded = round_floats(d, digits=2)
+        for key in ("electricity_base_wh_day", "electricity_wh_per_degree_day"):
+            self.assertIsInstance(d[key], int)
+            self.assertEqual(rounded[key], d[key])
 
     def test_annual_cost_ratio_method_has_zero_base_load(self):
         from audit_core import cost as k1
@@ -1593,14 +1606,14 @@ class CostTest(unittest.TestCase):
         costs = {r["day"]: r["electricity_kwh"] * 0.25 for r in rows}
         d = k1.check_annual_cost(rows, outdoor, costs, self.MASTER, tz, 0).details
         self.assertEqual(d["method"], "ratio")
-        self.assertEqual(d["electricity_base_kwh_day"], 0)
+        self.assertEqual(d["electricity_base_wh_day"], 0)
 
     def test_annual_cost_not_assessable_has_no_coefficients(self):
         from audit_core import cost as k1
         rows, outdoor, tz = self._projection_inputs(spread=True)
         r = k1.check_annual_cost(rows[:2], outdoor, {}, self.MASTER, tz, 0)
         self.assertEqual(r.verdict, NOT_ASSESSABLE)
-        self.assertFalse({"electricity_base_kwh_day", "electricity_kwh_per_degree_day", "annual_degree_days"}
+        self.assertFalse({"electricity_base_wh_day", "electricity_wh_per_degree_day", "annual_degree_days"}
                          & r.details.keys())
 
     def test_price_timing_and_grid_lock(self):

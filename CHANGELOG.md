@@ -10,10 +10,11 @@ Nebenversion (0.x.0) Namen, Entitäten oder Einstellungen ändern.
 
 ### Neu
 - **K2 veröffentlicht die Kennwerte der Stromhochrechnung** (#56): Die Attribute `details` der Prüfung K2 enthalten
-  `electricity_base_kwh_day` (Grundlast in kWh je Tag), `electricity_kwh_per_degree_day` (Strom in kWh je Gradtag)
-  und `annual_degree_days` (die verwendeten Jahres-Gradtage). Ein Dashboard rechnet daraus eine Monatsprognose:
-  Grundlast × Tage + Steigung × Monatsgradtage. Es gilt 365 × Grundlast + Steigung × Jahres-Gradtage ≈
-  `electricity_kwh`. Bei der groben Hochrechnung (Tage sich zu ähnlich) ist die Grundlast 0. Ist K2 nicht
+  `electricity_base_wh_day` (Grundlast in Wh je Tag), `electricity_wh_per_degree_day` (Strom in Wh je Gradtag),
+  beide als ganze Zahlen, und `annual_degree_days` (die verwendeten Jahres-Gradtage). Wh als ganze Zahlen bleiben
+  bei der Rundung der Attribute auf 2 Nachkommastellen unverändert. Ein Dashboard rechnet daraus eine
+  Monatsprognose: Grundlast × Tage + Steigung × Monatsgradtage. Es gilt (365 × Grundlast + Steigung ×
+  Jahres-Gradtage) / 1000 ≈ `electricity_kwh`. Bei der groben Hochrechnung (Tage sich zu ähnlich) ist die Grundlast 0. Ist K2 nicht
   bewertbar, fehlen die Attribute.
 
 ## [0.21.1] – 2026-12-05
