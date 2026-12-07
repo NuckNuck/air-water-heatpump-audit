@@ -6,6 +6,16 @@ Assistant 2026.11) bieten sie als Update an.
 Versionsnummern nach [Semantic Versioning](https://semver.org/lang/de/): Solange die Hauptversion 0 ist, kann jede
 Nebenversion (0.x.0) Namen, Entitäten oder Einstellungen ändern.
 
+## [0.22.0] – unveröffentlicht
+
+### Neu
+- **K2 veröffentlicht die Kennwerte der Stromhochrechnung** (#56): Die Attribute `details` der Prüfung K2 enthalten
+  `electricity_base_kwh_day` (Grundlast in kWh je Tag), `electricity_kwh_per_degree_day` (Strom in kWh je Gradtag)
+  und `annual_degree_days` (die verwendeten Jahres-Gradtage). Ein Dashboard rechnet daraus eine Monatsprognose:
+  Grundlast × Tage + Steigung × Monatsgradtage. Es gilt 365 × Grundlast + Steigung × Jahres-Gradtage ≈
+  `electricity_kwh`. Bei der groben Hochrechnung (Tage sich zu ähnlich) ist die Grundlast 0. Ist K2 nicht
+  bewertbar, fehlen die Attribute.
+
 ## [0.21.1] – 2026-12-05
 
 ### Geändert

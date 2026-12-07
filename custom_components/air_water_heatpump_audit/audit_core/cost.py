@@ -253,7 +253,11 @@ def project_year(rows: list[dict], outdoor: Series, tz: str, year_degree_days: f
     """Jahreswerte aus Tageswerten: Strom und Wärme je Tag = Grundlast + Anteil je Gradtag (Ausgleichsgerade).
 
     Die Grundlast (Warmwasser, Bereitschaft) läuft 365 Tage, der Rest skaliert mit den Gradtagen des Standorts. Ist
-    die Spannweite der Gradtage zu klein oder die Gerade unplausibel, wird alles mit den Gradtagen skaliert (grob)."""
+    die Spannweite der Gradtage zu klein oder die Gerade unplausibel, wird alles mit den Gradtagen skaliert (grob).
+
+    Die Kennwerte der Stromgeraden stehen als `electricity_base_kwh_day` (Grundlast je Tag, bei „grob“ 0),
+    `electricity_kwh_per_degree_day` (Steigung je Gradtag) und `annual_degree_days` im Ergebnis. Es gilt
+    365 · Grundlast + Steigung · `annual_degree_days` = `electricity_kwh` (bis auf Rundung)."""
     points = []
     for r in rows:
         a = days.parse(r["day"], tz)
@@ -272,8 +276,15 @@ def project_year(rows: list[dict], outdoor: Series, tz: str, year_degree_days: f
         if fitted:
             a, b = _fit(gs, ys)
             fitted = a >= 0 and b > 0
-        out[key] = 365 * a + b * year_degree_days if fitted else sum(ys) * year_degree_days / max(sum(gs), 1e-9)
+        if not fitted:
+            a, b = 0.0, sum(ys) / max(sum(gs), 1e-9)
+        out[key] = 365 * a + b * year_degree_days
         out["method"] = "fit" if fitted else "ratio"
+        if key == "electricity_kwh":
+            # Kennwerte der Stromgeraden: Monat = Grundlast × Tage + Steigung × Monatsgradtage
+            out["electricity_base_kwh_day"] = round(a, 3)
+            out["electricity_kwh_per_degree_day"] = round(b, 3)
+            out["annual_degree_days"] = round(year_degree_days, 1)
     return out
 
 
