@@ -33,10 +33,15 @@ def _iso(t: float) -> str:
     return datetime.fromtimestamp(t, timezone.utc).isoformat()
 
 
+_MAIN_DEVICE_NAME = "Luft-Wasser-Wärmepumpen-Audit"
+_MAIN_DEVICE_MODEL = "Zeitstrahl"
+_MANUFACTURER = "air-water-heatpump-audit"
+
+
 def _main_device_info(entry: AirWaterAuditConfigEntry) -> DeviceInfo:
     """Hauptgerät des Eintrags (Zeitstrahl); die Audit-Geräte hängen darunter."""
-    return DeviceInfo(identifiers={(DOMAIN, entry.entry_id)}, name="Luft-Wasser-Wärmepumpen-Audit",
-                      manufacturer="air-water-heatpump-audit", model="Zeitstrahl", entry_type=DeviceEntryType.SERVICE)
+    return DeviceInfo(identifiers={(DOMAIN, entry.entry_id)}, name=_MAIN_DEVICE_NAME,
+                      manufacturer=_MANUFACTURER, model=_MAIN_DEVICE_MODEL, entry_type=DeviceEntryType.SERVICE)
 
 
 def check_entity_id(check_id: str, key: str) -> str:
@@ -47,13 +52,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: AirWaterAuditConfigEntry
                             async_add_entities: AddConfigEntryEntitiesCallback) -> None:
     coordinator = entry.runtime_data
     # Hauptgerät vorab anlegen: Die Audit-Geräte verweisen per via_device_id auf seine Registry-ID.
-    main = dr.async_get(hass).async_get_or_create(config_entry_id=entry.entry_id, **_main_device_info(entry))
+    # Ausdrückliche Argumente statt Entpacken von DeviceInfo: ab HA 2026.12 ist DeviceInfo eine Dataclass ohne keys().
+    main = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id, identifiers={(DOMAIN, entry.entry_id)}, name=_MAIN_DEVICE_NAME,
+        manufacturer=_MANUFACTURER, model=_MAIN_DEVICE_MODEL, entry_type=DeviceEntryType.SERVICE)
     for sub in entry.subentries.values():
         if sub.subentry_type != SUBENTRY_AUDIT or sub.data.get(CONF_AUDIT) not in BY_ID:
             continue
         spec = BY_ID[sub.data[CONF_AUDIT]]
         device = DeviceInfo(identifiers={(DOMAIN, f"{entry.entry_id}_{spec.audit_id}")},
-                            name=audit_title(spec.audit_id, language(hass)), manufacturer="air-water-heatpump-audit",
+                            name=audit_title(spec.audit_id, language(hass)), manufacturer=_MANUFACTURER,
                             model=spec.audit_id, via_device_id=main.id, entry_type=DeviceEntryType.SERVICE)
         entities: list[SensorEntity] = [AuditSensor(coordinator, spec.audit_id, device)]
         roles = configured_roles(entry.data)
