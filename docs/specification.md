@@ -537,9 +537,10 @@ Ziel: Den gemessenen Strom in Euro umrechnen: Was kostet eine Kilowattstunde Wä
   unplausibel (a < 0 oder b ≤ 0), wird alles mit den Gradtagen skaliert („grob“). Gerechnet wird ab 5 Tagen mit
   Außentemperatur (ein Drittel von 14, Datenreife 1.9; Entscheid F298: die Hochrechnung wird mit jedem Tag besser);
   bis 14 Tage ist K2 vorläufig. K2 veröffentlicht die Kennwerte der Stromgeraden in `details`:
-  `electricity_base_kwh_day` (a, bei „grob“ 0), `electricity_kwh_per_degree_day` (b, bei „grob“ Σ Strom ÷ Σ G) und
-  `annual_degree_days` (`heating_degree_days`), je auf 3 bzw. 1 Nachkommastelle gerundet. Es gilt
-  365·a + b·`annual_degree_days` = `electricity_kwh` (bis auf Rundung); ein Dashboard rechnet damit Monat = a · Tage +
+  `electricity_base_wh_day` (a, bei „grob“ 0) und `electricity_wh_per_degree_day` (b, bei „grob“ Σ Strom ÷ Σ G),
+  beide in Wh als ganze Zahlen (die Attribut-Rundung auf 2 Nachkommastellen ändert sie nicht), sowie
+  `annual_degree_days` (`heating_degree_days`) auf 1 Nachkommastelle. Es gilt
+  (365·a + b·`annual_degree_days`) / 1000 = `electricity_kwh` (bis auf Rundung auf ganze Wh); ein Dashboard rechnet damit Monat = a · Tage +
   b · Monatsgradtage. Ohne Urteil fehlen die Keys. Dieselbe Hochrechnung liefert die Jahreswärme für die festen Kosten und die
   Jahreswerte der Wirkung (1.10).
 
