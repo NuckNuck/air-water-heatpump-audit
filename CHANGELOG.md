@@ -16,6 +16,11 @@ Nebenversion (0.x.0) Namen, Entitäten oder Einstellungen ändern.
   `electricity_kwh`. Bei der groben Hochrechnung (Tage sich zu ähnlich) ist die Grundlast 0. Ist K2 nicht
   bewertbar, fehlen die Attribute.
 
+### Behoben
+- **Keine Warnung `DeviceInfo.keys()` im Log:** Das Hauptgerät wird ohne Entpacken von `DeviceInfo` angelegt.
+  Home Assistant 2026.12 macht `DeviceInfo` zur Dataclass und meldet das Entpacken; die Mindestversion 2026.10.0
+  bleibt unterstützt.
+
 ## [0.21.1] – 2026-12-05
 
 ### Geändert

@@ -168,6 +168,8 @@ async def test_audit_devices_hang_below_main_device(hass: HomeAssistant, caplog)
     main, audit = devices.get(entry.entry_id), devices.get(f"{entry.entry_id}_capacity")
     assert main is not None and audit is not None and audit.via_device_id == main.id
     assert "via_device" not in caplog.text
+    assert main.name == "Luft-Wasser-Wärmepumpen-Audit" and main.model == "Zeitstrahl"
+    assert "DeviceInfo" not in caplog.text
 
 
 async def test_add_audit_warns_about_missing_roles(hass: HomeAssistant):
