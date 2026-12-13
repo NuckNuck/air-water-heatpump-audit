@@ -16,6 +16,7 @@ from homeassistant.components.repairs import RepairsFlow
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir, selector
 
+from .audit_core.contracts import ROLE_HEAT_PUMP
 from .audit_core.cost import FIXED_COST_LABELS, heat_pump_fixed_costs
 from .config_flow import fee_period_selector, fee_periods
 from .const import (CONF_HEAT_PUMP_METER, CONF_METER_FEE, CONF_TARIFF_BASE_FEE, DEFAULT_OPTIONS, DOMAIN, FIXED_COST_KEYS, FIXED_COST_PERIOD_KEYS,
@@ -32,7 +33,9 @@ def issue_id(entry_id: str) -> str:
 def update_fixed_cost_issue(hass: HomeAssistant, entry, audits: list[str]) -> None:
     """Issue anlegen oder entfernen, je nachdem ob für das Kosten-Audit feste Kosten fehlen."""
     options = DEFAULT_OPTIONS | dict(entry.options)
-    missing = heat_pump_fixed_costs(options)[1] if COST_AUDIT in audits else ()
+    # Mit Vertrags-Sensor der Wärmepumpe kommen die festen Kosten von dort, nicht aus den Stammdaten
+    from_contract = bool(entry.data.get(ROLE_HEAT_PUMP))
+    missing = heat_pump_fixed_costs(options)[1] if COST_AUDIT in audits and not from_contract else ()
     if not missing:
         ir.async_delete_issue(hass, DOMAIN, issue_id(entry.entry_id))
         return

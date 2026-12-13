@@ -36,7 +36,7 @@ def run_audits(s: dict[str, Series], start: float, end: float, *, recorder_keep_
                events: list[dict] | None = None, controls: dict[str, dict] | None = None,
                tz: str = days.DEFAULT_TZ, audits: list[str] | None = None,
                price_refs: list[dict] | None = None, statistics: dict | None = None,
-               configured_roles: set[str] | None = None) -> dict:
+               configured_roles: set[str] | None = None, contracts: dict[str, dict] | None = None) -> dict:
     """master: Stammdaten (Spezifikation 1.4). events: Änderungen an der Anlage ({time, kind, note}). Sie sind nur
     Markierungen (Spezifikation 1.5, #39): Jedes Audit rechnet über sein volles Fenster, ein Ereignis setzt nichts
     zurück. Ob sich seitdem etwas verschlechtert, zeigt der Zeitstrahl.
@@ -46,12 +46,14 @@ def run_audits(s: dict[str, Series], start: float, end: float, *, recorder_keep_
     price_refs: Preis-Sensoren anderer Heizsysteme für den Kosten-Zeitstrahl (heating_prices), None = abgeschaltet.
     Arbeitspreise in master dürfen in ct/kWh stehen (`<feld>_unit`); die Audits sehen sie in €/kWh.
     statistics: Tageswerte der Langzeitstatistik für die Statistik-Tage (long_term.py, Spezifikation 1.11), None = keine.
+    contracts: Vertrags-Sensoren je zugeordneter Rolle ({entity_id, state, attributes}; nur {entity_id} = Entität fehlt);
+    sie ersetzen Arbeitspreise und feste Kosten der Stammdaten (contracts.py, Spezifikation 7.4). None = keine.
     """
     master = None if master is None else cost.prices_in_euro(master)
     def context(until: float, upto: list[dict] | None, ctl: dict | None) -> Context:
         return Context(s, start, until, recorder_keep_days=recorder_keep_days, long_term_days=long_term_days,
                        heater_kw=heater_kw, master=master, events=upto, controls=ctl, tz=tz,
-                       price_refs=price_refs, statistics=statistics)
+                       price_refs=price_refs, statistics=statistics, contracts=contracts)
 
     ctx = context(end, events, controls)
     specs = selected(audits)

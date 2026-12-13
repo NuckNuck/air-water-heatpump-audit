@@ -42,7 +42,7 @@ def _scale(master: dict) -> dict:
 def _annual(ctx: Context):
     persons = hh.persons_mean(ctx.persons, hh.local_dates(ctx.section_start, ctx.end, ctx.tz)) if ctx.persons else None
     return k1.check_annual_cost(ctx.year_rows, ctx.outdoor_daily, ctx.day_costs, ctx.master, ctx.tz,
-                                ctx.section_start, persons)
+                                ctx.section_start, persons, ctx.price_note)
 
 
 def _heaters(ctx: Context):
@@ -63,10 +63,12 @@ AUDIT = AuditSpec(
     names={"de": "Kosten", "en": "Cost"},
     checks=(
         CheckSpec("K1", "heat_price", lambda ctx: k1.check_heat_price(ctx.daily_rows, ctx.day_costs, ctx.master,
-                                                                       ctx.section_start, ctx.fixed_costs)),
+                                                                       ctx.section_start, ctx.fixed_costs,
+                                                                       ctx.price_note)),
         CheckSpec("K2", "annual_cost", _annual),
         CheckSpec("K3", "tariff_benefit", lambda ctx: k1.check_tariff(_annual(ctx), ctx.master,
-                                                                       bool(ctx.s["price_signal"]))),
+                                                                       bool(ctx.s["price_signal"]),
+                                                                       ctx.tariff_note)),
         CheckSpec("K4", "price_timing", lambda ctx: k1.check_price_timing(ctx.s["electricity_meter"],
                                                                            ctx.s["price_signal"], ctx.section_start,
                                                                            ctx.end), needs_role="price_signal"),

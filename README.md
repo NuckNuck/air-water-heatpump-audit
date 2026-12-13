@@ -21,6 +21,7 @@
   - [Audit 5 – Kosten: Was kostet die Wärme, lohnt der Tarif?](#audit-5--kosten-was-kostet-die-wärme-lohnt-der-tarif)
     - [Vergleich mit anderen Heizsystemen](#vergleich-mit-anderen-heizsystemen)
     - [Feste Kosten im Wärmepreis](#feste-kosten-im-wärmepreis)
+    - [Vertrags-Sensoren: Preise mit Stichtag](#vertrags-sensoren-preise-mit-stichtag)
   - [Was bringt eine Aktion?](#was-bringt-eine-aktion)
   - [Wann gibt es ein Ergebnis?](#wann-gibt-es-ein-ergebnis)
   - [Ereignisse: „Ich habe etwas verstellt“](#ereignisse-ich-habe-etwas-verstellt)
@@ -205,6 +206,27 @@ Abrechnung. Fehlt beides, steht im Audit „Grundpreis noch nicht eingerechnet�
 **Einstellungen → Reparaturen** „Feste Kosten der Wärmepumpe fehlen“ mit einem kleinen Formular, und jedes Audit in
 der Karte hat einen Link **⚙ Einstellungen**.
 
+#### Vertrags-Sensoren: Preise mit Stichtag
+
+Ändert sich ein Strompreis, rechnet das Audit mit den Preisen aus den Anlagendaten alle Tage des Auswertefensters mit
+dem neuen Preis. Mit einem **Vertrags-Sensor** gilt jeder Preis ab seinem Stichtag: Jeder Tag wird mit dem Preis
+gerechnet, der an diesem Tag galt, auch die Tage aus der Langzeitstatistik. Die Rollen heißen **Vertrag
+Wärmepumpenstrom** und **Vertrag Haushaltsstrom** (Schritt „Tarif“). Welche Integration den Sensor liefert, ist egal;
+das Audit liest nur den Vertrag (Spezifikation 7.4): Zustand = aktueller Arbeitspreis brutto in `€/kWh` oder `ct/kWh`,
+Attribut `energy_type` = `electricity`, Attribut `price_schedule` mit `valid_from`, `energy_price_eur_kwh` und
+`fixed_eur_year` je Stichtag, Attribut `fixed_eur_year` mit den aktuellen festen Kosten.
+
+- **Vertrag Wärmepumpenstrom:** ersetzt Arbeitspreis, Zählerart und feste Kosten der Wärmepumpe aus den Anlagendaten;
+  die Wärmepumpe gilt als eigener Zähler. Ein dynamischer Strompreis hat für den Arbeitspreis weiter Vorrang, die
+  festen Kosten kommen dann trotzdem aus dem Vertrag.
+- **Vertrag Haushaltsstrom:** sein aktueller Arbeitspreis ersetzt den Haushaltsstrompreis (K3, Vergleichslinie
+  Stromdirektheizung).
+- Die Felder in den Anlagendaten bleiben gespeichert und sichtbar, werden aber nicht gelesen, solange die Rolle gesetzt ist.
+- Ist ein zugeordneter Sensor nicht verfügbar oder erfüllt er den Vertrag nicht, gibt es **keinen Rückfall** auf die
+  Anlagendaten: Die Kostenprüfungen sind „nicht bewertbar“ und nennen den Grund, das Log warnt einmal je Sensor. Das
+  gilt auch für Tage vor dem ersten Preis im Vertrag. K2 rechnet über alle Tage inklusive Statistik-Tage und ist
+  deshalb nicht bewertbar, solange ein solcher Tag dabei ist.
+
 
 ### Was bringt eine Aktion?
 
@@ -281,6 +303,7 @@ Wert, zeigen nur die Prüfungen, die ihn brauchen, „nicht bewertbar“ – all
 | Raumtemperatur | Reserve der Heizkurve T6 | nützlich |
 | Warmwasser-Speichertemperatur, Sollwert | Audit Warmwasser | für dieses Audit nötig |
 | Dynamischer Strompreis, Sperrsignal des Netzbetreibers | Audit Kosten K4, K5 | nur falls vorhanden |
+| Vertrags-Sensoren für Wärmepumpen- und Haushaltsstrom (Preise mit Stichtag) | Audit Kosten K1–K3 | nur falls vorhanden, ersetzen die Preise der Anlagendaten |
 | Einstellbare Werte der Schnittstelle (Pumpenstufe, Heizkurve, Taktsperre) | konkrete Vorschläge in der Spalte „Aktion“ | optional |
 
 ## Installation – Schritt für Schritt
@@ -339,8 +362,9 @@ auch eine ältere Version wählen.
    - **Heizkreis und Raum:** nur ausfüllen, wenn zwischen Wärmepumpe und Heizkörpern ein Pufferspeicher oder eine
      hydraulische Weiche sitzt, und für den Raumthermometer.
    - **Warmwasser:** Speichertemperatur und Sollwert.
-   - **Tarif:** nur bei dynamischem Strompreis oder wenn der Netzbetreiber die Wärmepumpe sperren darf und das
-     Signal in Home Assistant ankommt.
+   - **Tarif:** nur bei dynamischem Strompreis, wenn der Netzbetreiber die Wärmepumpe sperren darf und das
+     Signal in Home Assistant ankommt, oder wenn Vertrags-Sensoren mit Preisen und Stichtagen vorhanden sind (siehe
+     [Vertrags-Sensoren](#vertrags-sensoren-preise-mit-stichtag)).
    - **Stellgrößen:** nur, wenn Ihre Schnittstelle diese Werte verstellen kann. Das Audit ändert **nie** selbst etwas.
 5. **Absenden.** Die Integration rechnet einmal pro Stunde und direkt nach jedem Neustart.
 
@@ -371,7 +395,8 @@ bewertbar – Stammdaten fehlen“.
   die Legionellenschaltung den Speicher auf 60 °C aufheizt.
 - **Standort und Komfort:** Heizstunden pro Jahr am Wohnort (aus der Klimakarte des Bundesverbands Wärmepumpe),
   Gradtage pro Jahr (z. B. aus dem Gradtagzahlen-Rechner des IWU), die gewünschte Raumtemperatur und die Wohnfläche.
-- **Kosten:** Arbeitspreis des Wärmepumpenstroms (Arbeitspreise wahlweise in ct/kWh oder €/kWh, wie im Vertrag); ob die Wärmepumpe einen eigenen Zähler hat, und dann Grundpreis
+- **Kosten:** (Mit zugeordnetem Vertrags-Sensor gelten dessen Werte statt der Felder zu Arbeitspreis, Zähler, Grundpreis,
+  Zählermiete und Haushaltsstrom.) Arbeitspreis des Wärmepumpenstroms (Arbeitspreise wahlweise in ct/kWh oder €/kWh, wie im Vertrag); ob die Wärmepumpe einen eigenen Zähler hat, und dann Grundpreis
   des Wärmepumpen-Stromtarifs (Stromanbieter) und Zählermiete bzw. Messstellenentgelt (Messstellenbetreiber), je
   mit Auswahl „pro Monat“ oder „pro Jahr“, so wie es im Vertrag oder auf der Rechnung steht (leer = nicht eingetragen,
   0 = gibt es nicht); bei eigenem Zähler der Haken, ob der Tarif das reduzierte Netzentgelt nach § 14a EnWG

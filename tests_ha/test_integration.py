@@ -517,10 +517,10 @@ OIL_PRICE = ("sensor.oil_price", "105.3", {"heating_system": "heating_oil", "uni
 GAS_PER_M3 = ("sensor.gas_m3", "1.2", {"heating_system": "natural_gas", "unit_of_measurement": "€/m³"})
 
 
-async def _cost_coordinator(hass: HomeAssistant, **options):
-    """Kosten-Audit einrichten und einmal rechnen (Vertrag: Spezifikation 7.3)."""
+async def _cost_coordinator(hass: HomeAssistant, role_data: dict | None = None, **options):
+    """Kosten-Audit einrichten und einmal rechnen (Vertrag: Spezifikation 7.3); role_data ergänzt die Rollen."""
     entry = MockConfigEntry(domain=DOMAIN, subentries_data=[AUDIT_SUBENTRY("cost"), AUDIT_SUBENTRY("efficiency")],
-                            data=MAHTANAR, options=DEFAULT_OPTIONS | {"data_since": "2000-01-01 00:00:00"} | options)
+                            data=MAHTANAR | (role_data or {}), options=DEFAULT_OPTIONS | {"data_since": "2000-01-01 00:00:00"} | options)
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
@@ -855,3 +855,65 @@ async def test_options_flow_saves_reduced_grid_fee_with_separate_meter(hass: Hom
 
 async def test_reduced_grid_fee_defaults_to_off():
     assert DEFAULT_OPTIONS["reduced_grid_fee"] is False
+
+
+CONTRACT_ID, HOUSEHOLD_CONTRACT_ID = "sensor.contract_a", "sensor.contract_b"
+
+
+def _contract_state(price: str = "0.25", fixed: float = 150.0, **overrides) -> tuple[str, str, dict]:
+    attrs = {"unit_of_measurement": "€/kWh", "energy_type": "electricity", "fixed_eur_year": fixed,
+             "price_schedule": [{"valid_from": "2020-01-01", "energy_price_eur_kwh": float(price),
+                                 "fixed_eur_year": fixed}]} | overrides
+    return CONTRACT_ID, price, attrs
+
+
+def test_tariff_step_offers_contract_roles_as_sensors():
+    assert {"heat_pump_contract", "household_contract"} <= set(ROLE_STEPS["tariff"])
+    from custom_components.air_water_heatpump_audit.const import ROLE_DOMAINS
+    assert ROLE_DOMAINS["heat_pump_contract"] == ROLE_DOMAINS["household_contract"] == ["sensor"]
+
+
+async def test_contract_sensor_state_and_attributes_reach_the_core(hass: HomeAssistant):
+    hass.states.async_set(*_contract_state(fixed=150.0))
+    hass.states.async_set(HOUSEHOLD_CONTRACT_ID, "31", {"unit_of_measurement": "ct/kWh", "energy_type": "electricity",
+                                                          "fixed_eur_year": 0, "price_schedule": []})
+    await async_wait_recording_done(hass)
+    coordinator = await _cost_coordinator(hass, {"heat_pump_contract": CONTRACT_ID,
+                                                 "household_contract": HOUSEHOLD_CONTRACT_ID})
+    scale = coordinator.data["timeline"]["scales"]["cost"]
+    assert scale["fixed_costs"]["eur_per_year"] == 150.0 and scale["fixed_costs"]["missing"] == []
+    raw = coordinator._contracts()
+    assert raw["heat_pump_contract"]["state"] == "0.25"
+    assert raw["household_contract"]["attributes"]["unit_of_measurement"] == "ct/kWh"
+    with patch("custom_components.air_water_heatpump_audit.coordinator.run_audits", return_value={}) as run:
+        coordinator._compute({}, 0, 1, 10, None, {}, None, None, raw)
+    assert run.call_args.kwargs["contracts"] == raw
+
+
+async def test_contract_role_replaces_master_fixed_costs_issue(hass: HomeAssistant):
+    from homeassistant.helpers import issue_registry as ir
+    hass.states.async_set(*_contract_state())
+    await async_wait_recording_done(hass)
+    coordinator = await _cost_coordinator(hass, {"heat_pump_contract": CONTRACT_ID})
+    assert ir.async_get(hass).async_get_issue(DOMAIN, f"fixed_costs_missing_{coordinator.config_entry.entry_id}") is None
+
+
+async def test_no_contract_roles_give_empty_contracts(hass: HomeAssistant):
+    coordinator = await _cost_coordinator(hass)
+    assert coordinator._contracts() == {}
+
+
+async def test_unusable_contract_sensor_warns_once_and_makes_costs_not_assessable(hass: HomeAssistant, caplog):
+    await async_wait_recording_done(hass)  # Sensor existiert nicht
+    coordinator = await _cost_coordinator(hass, {"heat_pump_contract": CONTRACT_ID})
+    assert coordinator._contracts() == {"heat_pump_contract": {"entity_id": CONTRACT_ID}}
+    scale = coordinator.data["timeline"]["scales"]["cost"]
+    assert scale["fixed_costs"]["eur_per_year"] is None and scale["fixed_costs"]["missing"] == ["heat_pump_contract"]
+    coordinator._contracts()
+    assert caplog.text.count(f"Vertrags-Sensor {CONTRACT_ID}: nicht gefunden") == 1
+    # wieder brauchbar, dann erneut kaputt: neue Warnung
+    hass.states.async_set(*_contract_state())
+    coordinator._contracts()
+    hass.states.async_set(*_contract_state(energy_type="gas"))
+    coordinator._contracts()
+    assert caplog.text.count(f"Vertrags-Sensor {CONTRACT_ID}: Attribut energy_type") == 1

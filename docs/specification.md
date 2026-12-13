@@ -83,8 +83,12 @@ es in der Instanz gibt. Beispiel einer vollständigen Anlage: [`examples/mitsubi
 | `dhw_setpoint` | Warmwasser-Sollwert (optional) | W2 |
 | `price_signal` | aktueller Strompreis bei dynamischem Tarif, €/kWh (optional) | K1, K2, K4 |
 | `grid_lock` | Sperre oder Dimmung durch den Netzbetreiber aktiv (optional) | K5 |
+| `heat_pump_contract` | Vertrags-Sensor des Wärmepumpenstroms, Domain `sensor`, Vertrag in 7.4 (optional); ersetzt `tariff_price`, `heat_pump_meter`, `tariff_base_fee` und `meter_fee` | K1–K3 |
+| `household_contract` | Vertrags-Sensor des Haushaltsstroms, Domain `sensor`, Vertrag in 7.4 (optional); ersetzt `household_price` | K3, Vergleichslinie Stromdirektheizung |
 
-Rollen mit Text-Zustand: `controller_date`. Alle anderen werden als Zahl gelesen, an/aus als 1/0.
+Rollen mit Text-Zustand: `controller_date`. Alle anderen werden als Zahl gelesen, an/aus als 1/0. Die beiden
+Vertrags-Rollen sind keine Zeitreihen: Der Coordinator liest beim Lauf Zustand und Attribute und reicht sie als reine
+Daten an den Kern (7.4).
 
 ### 1.4 Stammdaten
 
@@ -266,7 +270,7 @@ ergänzt die Integration deshalb **Statistik-Tage** (Issue #19, Entscheide F294/
 - **Gültiger Statistik-Tag:** Strom ≥ 2 kWh (wie 4.1) und Steuerungswärme > 0. Er trägt `source: "statistics"`,
   `electricity_kwh`, `heat_raw_kwh`, `heat_kwh`, `cop_raw`, `cop`, `outdoor_mean` und `heat_factor`; ohne Gütegrad
   und ohne Warmwasseranteil (keine Rohdaten).
-- **Kosten eines Statistik-Tags:** Strom × `tariff_price`; mit `price_signal` Strom × mittlerer gezahlter Preis der
+- **Kosten eines Statistik-Tags:** Strom × `tariff_price` (mit `heat_pump_contract`: der Preis, der an dem Tag galt, 7.4); mit `price_signal` Strom × mittlerer gezahlter Preis der
   gültigen Tage des Fensters (der Preisverlauf davor wird nicht geladen).
 - **Wofür (F295):** Zeitstrahl (Effizienz: Arbeitszahl ohne Gütegrad, Kosten: Wärmepreis), Hochrechnung K2 und damit
   Jahreswärme für feste Kosten (7.1) und Jahreswerte der Wirkung (1.10). Für K2, Jahreswärme und Wirkung zählen nur
@@ -518,7 +522,7 @@ Ziel: Den gemessenen Strom in Euro umrechnen: Was kostet eine Kilowattstunde Wä
 
 - **Tage:** die gültigen Tage aus Audit 1 (4.1), auch mit aufgefüllten Lücken; für K2 dazu Statistik-Tage (1.11).
 - **Kosten eines Tages:** Mit `price_signal` jeder Zählerschritt × der Preis zu Beginn des Schritts; sonst Strom ×
-  `tariff_price`.
+  `tariff_price`, mit `heat_pump_contract` Strom × der Preis, der an dem Tag galt (7.4).
 - **Feste Kosten der Wärmepumpe** (Mehrkosten-Sicht): nur, was die Wärmepumpe zusätzlich kostet. Am Haushaltszähler
   keine; mit eigenem Zähler `tariff_base_fee` + `meter_fee`, je auf das Jahr umgerechnet (pro Monat × 12). Der Grundpreis des Haushaltsstroms fällt auch ohne
   Wärmepumpe an und bleibt außen vor. Leere Felder sind „nicht eingetragen“: Die Prüfungstexte nennen sie, und ein
@@ -624,6 +628,49 @@ Die Tageswerte stehen je Sensor im Punkt des Zeitstrahls (`references`: Sensor-I
 gespeicherten Zeitstrahl erhalten. Die Skala nennt die Sensoren (`references`: id, system, name, source,
 source_kind, as_of, efficiency, fixed_charges); eine leere Liste heißt „Vergleich an, aber kein Preis-Sensor gefunden“, die Karte
 zeigt dann einen Hinweis. Ampel und Bänder bleiben am eigenen Vergleichsbrennstoff (K1).
+
+### 7.4 Vertrags-Sensoren
+
+Die optionalen Rollen `heat_pump_contract` und `household_contract` (Schritt „Tarif“, Domain `sensor`) lesen Strompreise
+und feste Kosten aus einem Vertrags-Sensor. Das Audit kennt keine Integration, die ihn liefert, nur diesen Vertrag.
+Vorteil gegenüber den Stammdaten „Kosten“: Preise gelten ab einem Stichtag, jeder Tag wird mit dem damals gültigen
+Preis gerechnet. Mit den Stammdaten wirkt eine Preisänderung rückwirkend auf das ganze Auswertefenster.
+
+**Vertrag des Sensors:**
+
+| Teil | Inhalt |
+|---|---|
+| `state` | aktueller Arbeitspreis brutto; `unknown` = heute kein Preis |
+| `unit_of_measurement` | `€/kWh` oder `ct/kWh` (umgerechnet wie in 7.3) |
+| Attribut `energy_type` | `electricity` – Pflicht |
+| Attribut `price_schedule` | Pflicht; Liste von `{valid_from, energy_price_eur_kwh, fixed_eur_year}`. `valid_from` ist ein ISO-Datum und kommt höchstens einmal vor, ein Eintrag gilt bis zum nächsten. `energy_price_eur_kwh` (€/kWh) und `fixed_eur_year` (€/Jahr) sind Zahlen ≥ 0 oder `null` (vor dem ersten Preis). Die Reihenfolge ist egal, das Audit sortiert nach `valid_from`. |
+| Attribut `fixed_eur_year` | aktuelle feste Kosten in €/Jahr – Pflicht, 0 ist erlaubt |
+
+**Wirkung:**
+
+- **`heat_pump_contract`:** Der Arbeitspreis eines Tages ist der Preis aus `price_schedule`, der an diesem Tag gilt, für
+  alle Tage des Fensters und für Statistik-Tage (1.11). `tariff_price` wird nicht gelesen. Die festen Kosten der
+  Wärmepumpe (7.1) sind `fixed_eur_year`, die Wärmepumpe gilt als eigener Zähler; `tariff_base_fee`, `meter_fee` und
+  `heat_pump_meter` werden nicht gelesen. K2 `mean_price_ct` ist damit der verbrauchsgewichtete Mittelpreis der Tage. K3
+  vergleicht den aktuellen Preis (`state`) mit dem Haushaltspreis.
+- **`household_contract`:** `household_price` (K3, Vergleichslinie Stromdirektheizung, 7.3) ist der aktuelle
+  Arbeitspreis (`state`). Das Stammdatum wird nicht gelesen.
+- **`price_signal`** hat für den Arbeitspreis Vorrang vor `heat_pump_contract` (wie vor `tariff_price`); die festen
+  Kosten kommen trotzdem aus dem Vertrag.
+- **Kein Preis an einem Tag** (vor dem ersten Eintrag mit Preis): Der Tag hat keine Kosten. K1 und K2 sind dann wie bei
+  fehlendem Preis „nicht bewertbar“, der Text nennt Sensor und Datum des ersten Preises. K2 rechnet über alle Tage
+  einschließlich der Statistik-Tage und ist deshalb nicht bewertbar, solange ein Tag ohne Preis dabei ist.
+- **Sensor fehlt, ist `unavailable` oder verletzt den Vertrag** (Pflichtattribut fehlt, falsche Einheit, falscher
+  `energy_type`, ungültiger Eintrag in `price_schedule`): kein Rückfall auf die Stammdaten. Alle Tage haben keine Kosten,
+  K1, K2 und K3 sind „nicht bewertbar“ mit dem Grund im Text, auch mit `price_signal`; die festen Kosten gelten als
+  fehlend. Das Log warnt einmal je Sensor, bis er wieder brauchbar war. Ein `household_contract` ohne Preis heute
+  betrifft nur K3 und die Vergleichslinie.
+- **Stammdaten „Kosten“:** Die Felder bleiben mit Rolle gespeichert und sichtbar, die Beschreibung im Options Flow nennt,
+  dass ihre Werte dann aus dem Vertrags-Sensor kommen. Mit `heat_pump_contract` entfällt das Reparatur-Issue „feste
+  Kosten fehlen“.
+
+Der Kern erhält die Sensoren als reine Daten (`run_audits(..., contracts={Rolle: {entity_id, state, attributes}})`,
+`audit_core/contracts.py`); ohne Rollen bleibt jedes Ergebnis wie mit den Stammdaten.
 
 Geplant: Anteil eigener PV-Strom (Rolle für Netzbezug bzw. Eigenverbrauch).
 

@@ -6,6 +6,7 @@ from datetime import timedelta
 
 from .audit_core.actions import CONTROL_ROLES
 from .audit_core.audits import BY_ID, REGISTRY
+from .audit_core.contracts import CONTRACT_ROLES
 from .audit_core.runner import CAPACITY, DATA_BASIS, EFFICIENCY, FLOW_TEMPERATURE
 
 DOMAIN = "air_water_heatpump_audit"
@@ -22,8 +23,9 @@ ROLE_STEPS: dict[str, tuple[str, ...]] = {
     "circuit": ("flow_setpoint", "circuit_flow_temp", "circuit_return_temp", "circuit_pump_running", "room_temp"),
     # Warmwasserspeicher (Audit Warmwasser)
     "dhw": ("dhw_tank_temp", "dhw_setpoint"),
-    # Tarif (Audit Kosten): nur bei dynamischem Strompreis bzw. Sperrsignal des Netzbetreibers
-    "tariff": ("price_signal", "grid_lock"),
+    # Tarif (Audit Kosten): nur bei dynamischem Strompreis, Sperrsignal des Netzbetreibers bzw. Vertrags-Sensoren
+    # (audit_core.contracts); die Vertrags-Rollen sind keine Zeitreihen, der Coordinator liest ihren Zustand
+    "tariff": ("price_signal", "grid_lock", *CONTRACT_ROLES),
     # Stellgrößen (Spezifikation 1.8): Was die Schnittstelle zur Wärmepumpe schreiben kann. Nur zugeordnete Rollen
     # erscheinen als Vorschlag in der Spalte „Aktion“.
     "controls": tuple(CONTROL_ROLES),
@@ -32,6 +34,7 @@ ROLE_DOMAINS: dict[str, list[str]] = {
     role: ["binary_sensor"] for role in ROLE_STEPS["signals"] if role not in ("compressor_frequency", "heartbeat")
 } | {"outdoor_temp_reference": ["sensor", "weather"], "circuit_pump_running": ["binary_sensor"],
      "price_signal": ["sensor", "input_number"], "grid_lock": ["binary_sensor", "input_boolean", "switch"]} | {
+    role: ["sensor"] for role in CONTRACT_ROLES} | {
     role: list(spec.domains) for role, spec in CONTROL_ROLES.items()
 }
 # Umbenannte Rollen der Vorgänger-Integration (WP-Audit Version 1): herstellerneutral statt FTC (Mitsubishi).
