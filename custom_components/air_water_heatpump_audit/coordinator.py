@@ -21,7 +21,7 @@ from . import influx_source
 from .series_cache import SeriesCache
 from .audit_core import timeline
 from .audit_core.actions import CONTROL_ROLES
-from .audit_core import heating_prices
+from .audit_core import contracts, heating_prices
 from .audit_core.audits import REGISTRY
 from .audit_core.runner import ROLE_KEYS, roles_for, run_audits
 from .const import (CONF_AUDIT, CONF_IMPORT_TIMELINE_FROM, LEGACY_DOMAIN, SUBENTRY_AUDIT)
@@ -79,6 +79,7 @@ class AirWaterAuditCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._store = timeline_store(hass, entry.entry_id)
         self._timeline_days: list[dict] | None = None  # None = noch nicht aus dem Speicher geladen
         self._warned_prices: set[str] = set()  # Preis-Sensoren, zu denen schon eine Warnung im Log steht
+        self._warned_contracts: set[str] = set()  # Vertrags-Sensoren, zu denen schon eine Warnung im Log steht
         self.structure = structure(entry)
         self._cache = SeriesCache()  # Rohdaten des letzten Laufs (Spezifikation 8.2)
         self._last_duration: float | None = None  # Dauer des letzten vollständigen Laufs, im Zeitstrahl-Speicher
@@ -145,6 +146,30 @@ class AirWaterAuditCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                          "step": a.get("step"), "options": a.get("options"), "unit": a.get("unit_of_measurement")}
         return out
 
+    def _contracts(self) -> dict[str, dict]:
+        """Zustand und Attribute der zugeordneten Vertrags-Sensoren (audit_core.contracts); leer ohne Kosten-Audit.
+
+        Ein fehlender Sensor steht nur mit seiner Entität drin. Ist ein Sensor unbrauchbar, warnt das Log einmal je
+        Sensor, bis er wieder brauchbar war."""
+        if COST_AUDIT not in self.audits():
+            return {}
+        out = {}
+        for role in contracts.CONTRACT_ROLES:
+            eid = self.config_entry.data.get(role)
+            if not eid:
+                continue
+            st = self.hass.states.get(eid)
+            out[role] = {"entity_id": eid} if st is None else {"entity_id": eid, "state": st.state,
+                                                                "attributes": dict(st.attributes)}
+            problem = contracts.load(out[role] if st is not None else None, eid).error
+            if problem is None:
+                self._warned_contracts.discard(eid)
+            elif eid not in self._warned_contracts:
+                self._warned_contracts.add(eid)
+                _LOGGER.warning("%s Die Kostenprüfungen sind nicht bewertbar, bis der Sensor den Vertrag erfüllt.",
+                                problem)
+        return out
+
     def _price_refs(self) -> list[dict] | None:
         """Preis-Sensoren anderer Heizsysteme (Attribut `heating_system`); None = Vergleich aus oder kein Kosten-Audit.
 
@@ -206,7 +231,7 @@ class AirWaterAuditCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def _compute(self, series: dict, start: float, end: float, keep_days: float, long_term_days: float | None,
                  controls: dict[str, dict], price_refs: list[dict] | None = None,
-                 statistics: dict | None = None) -> dict[str, Any]:
+                 statistics: dict | None = None, contract_data: dict[str, dict] | None = None) -> dict[str, Any]:
         heater_kw = {role: self._option(key) for role, key in (("immersion_heater", CONF_IMMERSION_HEATER_KW),
                                                                 ("booster_heater", CONF_BOOSTER_HEATER_KW),
                                                                 ("booster_heater_2", CONF_BOOSTER_HEATER_2_KW))}
@@ -216,7 +241,7 @@ class AirWaterAuditCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return run_audits(series, start, end, recorder_keep_days=keep_days, long_term_days=long_term_days,
                           heater_kw=heater_kw, master=master, events=self._events(), controls=controls,
                           tz=str(dt_util.get_default_time_zone()), audits=self.audits(), statistics=statistics,
-                          configured_roles=configured_roles(self.config_entry.data),
+                          configured_roles=configured_roles(self.config_entry.data), contracts=contract_data,
                           price_refs=None if price_refs is None else [
                               r | {"series": series.get(PRICE_ROLE_PREFIX + r["id"], [])} for r in price_refs])
 
@@ -314,7 +339,8 @@ class AirWaterAuditCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._advance(STEP_COMPUTE)
         t1 = time.monotonic()
         report = await self.hass.async_add_executor_job(self._compute, series, start, end, recorder.keep_days,
-                                                        long_term_days, self._controls(), price_refs, stats)
+                                                        long_term_days, self._controls(), price_refs, stats,
+                                                        self._contracts())
         report["runtime_s"] = {"load": round(t1 - t0, 2), "audits": round(time.monotonic() - t1, 2)}
         self._advance(STEP_STORE)
         report["timeline"]["days"] = await self._merge_timeline(report["timeline"]["days"], time.monotonic() - t0)

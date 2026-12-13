@@ -9,6 +9,15 @@ Nebenversion (0.x.0) Namen, Entitäten oder Einstellungen ändern.
 ## [0.22.0] – unveröffentlicht
 
 ### Neu
+- **Vertrags-Sensoren für Strompreise und feste Kosten:** Zwei neue optionale Rollen im Schritt „Tarif“, *Vertrag
+  Wärmepumpenstrom* und *Vertrag Haushaltsstrom*, lesen den Arbeitspreis und die festen Kosten aus einem Sensor mit
+  Preisliste und Stichtagen, z. B. aus einer Integration für Energieverträge. Jeder Tag, auch jeder Statistik-Tag, wird
+  mit dem Preis gerechnet, der an diesem Tag galt; bisher wirkte eine Preisänderung der Anlagendaten rückwirkend auf das
+  ganze Auswertefenster. Der Vertrag des Sensors steht in der Spezifikation 7.4. Ein dynamischer Strompreis hat für den
+  Arbeitspreis weiter Vorrang. Ohne die Rollen bleibt alles wie bisher. Die Felder der Anlagendaten „Kosten“ bleiben mit
+  Rolle gespeichert, werden aber nicht gelesen; die Beschreibung sagt das. Ist ein Sensor nicht verfügbar oder verletzt er
+  den Vertrag, sind die Kostenprüfungen „nicht bewertbar“ und nennen den Grund; es gibt keinen Rückfall auf die
+  Anlagendaten, das Log warnt einmal je Sensor.
 - **K2 veröffentlicht die Kennwerte der Stromhochrechnung** (#56): Die Attribute `details` der Prüfung K2 enthalten
   `electricity_base_wh_day` (Grundlast in Wh je Tag), `electricity_wh_per_degree_day` (Strom in Wh je Gradtag),
   beide als ganze Zahlen, und `annual_degree_days` (die verwendeten Jahres-Gradtage). Wh als ganze Zahlen bleiben

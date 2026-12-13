@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from functools import cached_property
 
+from . import contracts as ct
 from . import cost as k1
 from . import cycles as c3
 from . import data_basis as d0
@@ -75,7 +76,8 @@ class Context:
     def __init__(self, s: dict[str, Series], start: float, end: float, *, recorder_keep_days: float | None,
                  long_term_days: float | None, heater_kw: dict[str, float | None], master: dict | None,
                  events: list[dict] | None, controls: dict[str, dict] | None, tz: str,
-                 price_refs: list[dict] | None = None, statistics: dict | None = None) -> None:
+                 price_refs: list[dict] | None = None, statistics: dict | None = None,
+                 contracts: dict[str, dict] | None = None) -> None:
         self.s = {k: s.get(k) or [] for k in ROLE_KEYS}
         self.start, self.end = start, end
         # Tageswerte der Langzeitstatistik (long_term.py, Spezifikation 1.11); None = keine
@@ -86,7 +88,9 @@ class Context:
         self.section_start = self.dhw_section_start = start
         self.recorder_keep_days, self.long_term_days = recorder_keep_days, long_term_days
         self.heater_kw = heater_kw
-        self.master = master or {}
+        # Vertrags-Sensoren (contracts.py, Spezifikation 7.4): ersetzen die Preise und festen Kosten der Stammdaten
+        self.contracts = ct.load_all(contracts)
+        self.master = ct.apply_to_master(master or {}, self.contracts)
         # Preis-Sensoren anderer Heizsysteme ({id, system, unit, name, source, source_kind, as_of, series});
         # None = Vergleich abgeschaltet. Die Angaben ohne Zeitreihe stehen für die Zeitstrahl-Skala in den Stammdaten.
         self.price_refs = None if price_refs is None else [r for r in price_refs if hp.usable(r)]
@@ -299,21 +303,62 @@ class Context:
     # --- Kosten (Audit 5) --------------------------------------------------------------------------------------
     @cached_property
     def day_costs(self) -> dict[str, float | None]:
-        """Stromkosten je gültigem Tag (ganzes Fenster): dynamischer Preis, sonst Arbeitspreis aus den Stammdaten."""
-        price = self.master.get("tariff_price")
-        price = None if price is None else float(price)
-        out = {r["day"]: k1.day_cost(r, self.s["electricity_meter"], self.s["price_signal"], price, self.tz)
-               for r in self.daily_rows_window}
-        if self.statistic_rows:
-            # Statistik-Tage (1.11): Arbeitspreis; mit dynamischem Preis der mittlere gezahlte Preis des Fensters
+        """Stromkosten je gültigem Tag (ganzes Fenster): dynamischer Preis, sonst Arbeitspreis des Tages.
+
+        Der Arbeitspreis kommt aus dem Vertrags-Sensor der Wärmepumpe (der Preis, der an dem Tag galt), sonst aus den
+        Stammdaten. Ein unbrauchbarer Vertrags-Sensor ergibt für alle Tage None, auch mit dynamischem Preis."""
+        contract = self.contracts.get(ct.ROLE_HEAT_PUMP)
+        rows, statistic = self.daily_rows_window, self.statistic_rows
+        if contract is not None and contract.error:
+            return {r["day"]: None for r in (*rows, *statistic)}
+        if contract is not None:
+            def price_of(day: str) -> float | None:
+                return contract.price_on(day)
+        else:
+            master_price = self.master.get("tariff_price")
+            master_price = None if master_price is None else float(master_price)
+
+            def price_of(day: str) -> float | None:
+                return master_price
+        out = {r["day"]: k1.day_cost(r, self.s["electricity_meter"], self.s["price_signal"], price_of(r["day"]), self.tz)
+               for r in rows}
+        if statistic:
+            # Statistik-Tage (1.11): Arbeitspreis des Tages; mit dynamischem Preis der mittlere gezahlte Preis des Fensters
+            paid_price = None
             if self.s["price_signal"]:
-                paid = [(out[r["day"]], r["electricity_kwh"]) for r in self.daily_rows_window
-                        if out.get(r["day"]) is not None]
+                paid = [(out[r["day"]], r["electricity_kwh"]) for r in rows if out.get(r["day"]) is not None]
                 kwh = sum(k for _, k in paid)
-                price = sum(c for c, _ in paid) / kwh if paid and kwh > 0 else None
-            for r in self.statistic_rows:
+                paid_price = sum(c for c, _ in paid) / kwh if paid and kwh > 0 else None
+            for r in statistic:
+                price = paid_price if self.s["price_signal"] else price_of(r["day"])
                 out[r["day"]] = None if price is None else r["electricity_kwh"] * price
         return out
+
+    @cached_property
+    def price_note(self) -> str | None:
+        """Grund, warum ein Vertrags-Sensor der Wärmepumpe nicht für jeden Tag einen Arbeitspreis liefert; sonst None
+        (dann gilt der allgemeine Text „Stammdaten fehlen“)."""
+        contract = self.contracts.get(ct.ROLE_HEAT_PUMP)
+        if contract is None or (self.s["price_signal"] and not contract.error):
+            return None
+        if contract.error:
+            return f"{contract.error} Die Stammdaten werden nicht ersatzweise gelesen."
+        priced = next((d for d, p, _ in contract.schedule if p is not None), None)
+        if priced is None:
+            return f"Vertrags-Sensor {contract.entity_id}: enthält keinen Arbeitspreis."
+        return (f"Vertrags-Sensor {contract.entity_id}: Für Tage vor dem {days.display(priced)} gilt kein "
+                "Arbeitspreis.")
+
+    @cached_property
+    def tariff_note(self) -> str | None:
+        """Grund, warum K3 ohne Preis aus Vertrags-Sensoren nicht rechnet; None = kein Vertrags-Problem."""
+        errors = self.master.get("contract_errors") or {}
+        if errors:
+            return " ".join(f"{e} Die Stammdaten werden nicht ersatzweise gelesen." for e in errors.values())
+        contract = self.contracts.get(ct.ROLE_HEAT_PUMP)
+        if contract is not None and contract.price_now is None:
+            return f"Vertrags-Sensor {contract.entity_id}: heute kein Arbeitspreis."
+        return None
 
     @cached_property
     def year_projection(self) -> dict | None:

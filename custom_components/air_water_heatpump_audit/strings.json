@@ -80,10 +80,16 @@
       },
       "tariff": {
         "title": "Heat pump audit: tariff",
-        "description": "Only for the cost audit and only if available: a sensor with the current electricity price (dynamic tariff, €/kWh) and a signal while the grid operator blocks or throttles the heat pump. Fixed prices are master data.",
+        "description": "Only for the cost audit and only if available: a sensor with the current electricity price (dynamic tariff, €/kWh), a signal while the grid operator blocks or throttles the heat pump, and contract sensors. A contract sensor provides the electricity price and fixed costs of a contract with the date they apply from, so every day is calculated with the price that applied then. Without a contract sensor the prices come from the master data (Cost).",
         "data": {
           "price_signal": "Dynamic electricity price (€/kWh)",
-          "grid_lock": "Grid operator block/throttling"
+          "grid_lock": "Grid operator block/throttling",
+          "heat_pump_contract": "Heat pump electricity contract",
+          "household_contract": "Household electricity contract"
+        },
+        "data_description": {
+          "heat_pump_contract": "Sensor of the heat pump electricity contract (attributes energy_type = electricity, price_schedule, fixed_eur_year; state = current price in €/kWh or ct/kWh). Replaces the heat pump price, the meter and the fixed costs from the master data. If the sensor is unavailable or violates the contract, the cost checks are 'not assessable'; there is no fallback to the master data. A dynamic electricity price takes precedence for the energy price.",
+          "household_contract": "Sensor of the household electricity contract (same attributes as above). Its current price replaces the household price from the master data and is the comparison for the tariff (K3) and for direct electric heating."
         }
       },
       "controls": {
@@ -169,7 +175,7 @@
           },
           "cost": {
             "name": "Cost",
-            "description": "Gross prices. The energy price is suggested from the energy dashboard if the heat pump meter is set up there.",
+            "description": "Gross prices. The energy price is suggested from the energy dashboard if the heat pump meter is set up there. If a contract sensor is assigned (step 'Tariff' of the setup), its values apply instead of the fields marked below. The fields stay saved and visible, but are not read.",
             "data": {
               "tariff_price": "Heat pump electricity price",
               "tariff_price_unit": "Unit of heat pump electricity price",
@@ -190,15 +196,15 @@
               "compare_heating_systems": "Compare heat prices of other heating systems"
             },
             "data_description": {
-              "tariff_price": "Price per kWh of heat pump electricity (K1, K2).",
+              "tariff_price": "Price per kWh of heat pump electricity (K1, K2). Not read while a heat pump contract sensor is assigned.",
               "tariff_price_unit": "As stated in the contract, e.g. 25 ct/kWh or 0.25 €/kWh.",
-              "heat_pump_meter": "Separate meter with a heat pump tariff, or heat pump on the household meter. On the household meter there are no additional fixed costs.",
-              "tariff_base_fee": "Fixed amount the electricity supplier charges for the heat pump tariff regardless of consumption; see contract or bill next to the unit price. Empty = not entered (note in the audit), 0 = none.",
+              "heat_pump_meter": "Separate meter with a heat pump tariff, or heat pump on the household meter. On the household meter there are no additional fixed costs. Not read while a heat pump contract sensor is assigned.",
+              "tariff_base_fee": "Fixed amount the electricity supplier charges for the heat pump tariff regardless of consumption; see contract or bill next to the unit price. Empty = not entered (note in the audit), 0 = none. Not read while a heat pump contract sensor is assigned.",
               "tariff_base_fee_period": "As stated in the contract. The audit converts it to a year.",
-              "meter_fee": "Rent for the separate heat pump meter, charged by the meter operator (often the grid operator); on the electricity bill or a separate one. Empty = not entered, 0 = none.",
+              "meter_fee": "Rent for the separate heat pump meter, charged by the meter operator (often the grid operator); on the electricity bill or a separate one. Empty = not entered, 0 = none. Not read while a heat pump contract sensor is assigned.",
               "meter_fee_period": "As stated on the bill. The audit converts it to a year.",
               "reduced_grid_fee": "Separate meter only: your heat pump tariff includes the reduced grid fee for controllable consumers (see contract or bill). K3 then notes that it would be lost when merging the meters.",
-              "household_price": "For comparison: does the heat pump tariff pay off (K3)? Also gives the comparison line for direct electric heating.",
+              "household_price": "For comparison: does the heat pump tariff pay off (K3)? Also gives the comparison line for direct electric heating. Not read while a household contract sensor is assigned.",
               "household_price_unit": "As stated in the contract.",
               "previous_heating_system": "What was used for heating before; 'None' for a new building. The efficiency below applies to this system.",
               "previous_consumption": "Annual consumption as on the last bill. Used to spread fixed costs as long as the projection (K2) is not possible.",

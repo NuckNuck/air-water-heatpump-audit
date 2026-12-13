@@ -22,6 +22,7 @@ from homeassistant.helpers import selector
 from homeassistant.util import dt as dt_util
 
 from .audit_core.heat import parse_capacity_table
+from .audit_core.contracts import ROLE_HEAT_PUMP
 from .audit_core.cost import heat_pump_fixed_costs
 from .audit_core.heating_prices import NO_PREVIOUS_SYSTEM, consumption_kwh
 from .audit_core.household import PRESENCE_MODES, SHOWER_TIMES, WEEKDAYS
@@ -400,7 +401,7 @@ class AirWaterAuditOptionsFlow(OptionsFlow):
             current |= flat
         current |= fee_periods(current) | price_units(current)
         selectors = _option_selectors()
-        cost_missing = bool(heat_pump_fixed_costs(current)[1])
+        cost_missing = bool(heat_pump_fixed_costs(current)[1]) and not self.config_entry.data.get(ROLE_HEAT_PUMP)
         schema = {}
         for name, keys in OPTION_SECTIONS.items():
             fields = {}

@@ -95,7 +95,8 @@ METER_SEPARATE = "separate_meter"
 METER_HOUSEHOLD = "household_meter"
 FIXED_COST_LABELS = {"heat_pump_meter": "Zähler der Wärmepumpe (eigener Zähler oder Haushaltszähler)",
                      "tariff_base_fee": "Grundpreis des Wärmepumpen-Stromtarifs",
-                     "meter_fee": "Zählermiete des Wärmepumpenzählers (Messstellenentgelt)"}
+                     "meter_fee": "Zählermiete des Wärmepumpenzählers (Messstellenentgelt)",
+                     "heat_pump_contract": "feste Kosten aus dem Vertrags-Sensor der Wärmepumpe"}
 
 
 # Zeitraum eines festen Betrags (Stammdatum `<feld>_period`) → Faktor auf €/Jahr; leer heißt pro Jahr
@@ -117,7 +118,13 @@ def heat_pump_fixed_costs(master: dict) -> tuple[float | None, tuple[str, ...]]:
     Wärmepumpe an. Mit eigenem Zähler zählen Grundpreis des WP-Tarifs und Messstellenentgelt, je mit ihrem Zeitraum
     (`tariff_base_fee_period`, `meter_fee_period`: month oder year, leer = year). Ein leeres Feld heißt
     „nicht eingetragen“ (Hinweis), 0 ist ein gültiger Wert. Ist die Zählerart offen, aber ein Grundpreis eingetragen,
-    gilt der eigene Zähler (Einträge aus Versionen ohne die Auswahl)."""
+    gilt der eigene Zähler (Einträge aus Versionen ohne die Auswahl).
+
+    Mit Vertrags-Sensor (`contract_fixed_eur_year` in den Stammdaten, Spezifikation 7.4) sind das dessen festen Kosten;
+    ist der Sensor unbrauchbar (Wert None), fehlen sie, ohne Rückfall auf die Stammdaten."""
+    if "contract_fixed_eur_year" in master:
+        fixed = master["contract_fixed_eur_year"]
+        return (None, ("heat_pump_contract",)) if fixed is None else (float(fixed), ())
     meter = master.get("heat_pump_meter")
     if meter == METER_HOUSEHOLD:
         return 0.0, ()
@@ -184,13 +191,14 @@ def _elapsed_gate(since: float, end: float) -> str | None:
     return None
 
 
-def _missing_price(key: tuple[str, str]) -> CheckResult:
-    return CheckResult(*key, NOT_ASSESSABLE, text="Stammdaten fehlen: Arbeitspreis des Stroms (oder Rolle "
-                       "„dynamischer Strompreis“).", origin=DERIVED)
+def _missing_price(key: tuple[str, str], note: str | None = None) -> CheckResult:
+    """Kein Arbeitspreis für alle Tage; `note` ist der Grund, wenn er aus einem Vertrags-Sensor stammt."""
+    text = note or "Stammdaten fehlen: Arbeitspreis des Stroms (oder Rolle „dynamischer Strompreis“)."
+    return CheckResult(*key, NOT_ASSESSABLE, text=text, origin=DERIVED)
 
 
 def check_heat_price(rows: list[dict], costs: dict[str, float | None], master: dict, since: float,
-                     fixed: dict | None = None) -> CheckResult:
+                     fixed: dict | None = None, price_note: str | None = None) -> CheckResult:
     """K1: Wärmepreis der Woche in ct/kWh, inklusive fester Kosten (über die Jahreswärme verteilt), gegen den
     Vergleichsbrennstoff."""
     fixed = fixed or fixed_costs(master, None)
@@ -202,7 +210,7 @@ def check_heat_price(rows: list[dict], costs: dict[str, float | None], master: d
                            f"vorläufiges Urteil ab {early(WEEK_DAYS):.0f}.", origin=DERIVED, progress=prog)
     week_costs = [costs.get(r["day"]) for r in week]
     if any(c is None for c in week_costs):
-        return _missing_price(key)
+        return _missing_price(key, price_note)
     heat = sum(r["heat_kwh"] for r in week)
     if heat <= 0:
         return CheckResult(*key, NOT_ASSESSABLE, text="Keine Wärme im Zeitraum.", origin=DERIVED, progress=prog)
@@ -290,7 +298,7 @@ def project_year(rows: list[dict], outdoor: Series, tz: str, year_degree_days: f
 
 
 def check_annual_cost(rows: list[dict], outdoor: Series, costs: dict[str, float | None], master: dict, tz: str,
-                      since: float, persons_mean: float | None = None) -> CheckResult:
+                      since: float, persons_mean: float | None = None, price_note: str | None = None) -> CheckResult:
     """K2: Hochrechnung aufs Jahr über die Gradtage des Standorts, mit Vergleich zum früheren Brennstoff. Mit
     Wohnfläche und Personen dazu Verbrauch je m² (mit Klasse des Energieausweises) und Kosten je Person."""
     key = ("K2", "annual_cost")
@@ -307,7 +315,7 @@ def check_annual_cost(rows: list[dict], outdoor: Series, costs: dict[str, float 
         return CheckResult(*key, NOT_ASSESSABLE, text="Außentemperatur fehlt für die Gradtage.", origin=SOURCED,
                            progress=prog)
     if any(c is None for c in day_costs):
-        return _missing_price(key)
+        return _missing_price(key, price_note)
     mean_price = sum(day_costs) / sum(r["electricity_kwh"] for r in rows)
     fixed_eur, missing = heat_pump_fixed_costs(master)
     base = fixed_eur or 0.0
@@ -342,13 +350,16 @@ def check_annual_cost(rows: list[dict], outdoor: Series, costs: dict[str, float 
     return CheckResult(*key, INFO, round(cost), "€/a", text, SOURCED, details, progress=prog)
 
 
-def check_tariff(annual: CheckResult, master: dict, dynamic: bool) -> CheckResult:
-    """K3: Lohnt der eigene Wärmepumpentarif gegen den Haushaltsstrom, Grundpreis des zweiten Zählers eingerechnet?"""
+def check_tariff(annual: CheckResult, master: dict, dynamic: bool, note: str | None = None) -> CheckResult:
+    """K3: Lohnt der eigene Wärmepumpentarif gegen den Haushaltsstrom, Grundpreis des zweiten Zählers eingerechnet?
+    `note`: Grund, warum ein Vertrags-Sensor keinen Preis liefert (Spezifikation 7.4)."""
     key = ("K3", "tariff_benefit")
     household, tariff = master.get("household_price"), master.get("tariff_price")
     if dynamic:
         return CheckResult(*key, NOT_ASSESSABLE, text="Bei einem dynamischen Tarif bewertet K4 den Strompreis.",
                            origin=DERIVED)
+    if note:
+        return CheckResult(*key, NOT_ASSESSABLE, text=note, origin=DERIVED)
     if master.get("heat_pump_meter") == METER_HOUSEHOLD:
         return CheckResult(*key, INFO, text="Die Wärmepumpe hängt am Haushaltszähler, es gibt keinen eigenen Tarif "
                            "zu vergleichen.", origin=DERIVED)

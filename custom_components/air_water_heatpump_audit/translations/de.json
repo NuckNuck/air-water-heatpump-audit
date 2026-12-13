@@ -80,10 +80,16 @@
       },
       "tariff": {
         "title": "Wärmepumpen-Audit: Tarif",
-        "description": "Nur für das Audit Kosten und nur, wenn vorhanden: ein Sensor mit dem aktuellen Strompreis (dynamischer Tarif, €/kWh) und ein Signal, solange der Netzbetreiber die Wärmepumpe sperrt oder drosselt. Feste Preise stehen in den Stammdaten.",
+        "description": "Nur für das Audit Kosten und nur, wenn vorhanden: ein Sensor mit dem aktuellen Strompreis (dynamischer Tarif, €/kWh), ein Signal, solange der Netzbetreiber die Wärmepumpe sperrt oder drosselt, und Vertrags-Sensoren. Ein Vertrags-Sensor liefert Arbeitspreis und feste Kosten eines Stromvertrags mit dem Datum, ab dem sie gelten; so wird jeder Tag mit dem damals gültigen Preis gerechnet. Ohne Vertrags-Sensor kommen die Preise aus den Stammdaten (Kosten).",
         "data": {
           "price_signal": "Dynamischer Strompreis (€/kWh)",
-          "grid_lock": "Sperre/Drosselung durch den Netzbetreiber"
+          "grid_lock": "Sperre/Drosselung durch den Netzbetreiber",
+          "heat_pump_contract": "Vertrag Wärmepumpenstrom",
+          "household_contract": "Vertrag Haushaltsstrom"
+        },
+        "data_description": {
+          "heat_pump_contract": "Sensor des Wärmepumpenstrom-Vertrags (Attribute energy_type = electricity, price_schedule, fixed_eur_year; Zustand = aktueller Preis in €/kWh oder ct/kWh). Ersetzt Preis, Zählerart und feste Kosten der Wärmepumpe aus den Stammdaten. Ist der Sensor nicht verfügbar oder verletzt er den Vertrag, sind die Kostenprüfungen „nicht bewertbar“; es gibt keinen Rückfall auf die Stammdaten. Ein dynamischer Strompreis hat für den Arbeitspreis Vorrang.",
+          "household_contract": "Sensor des Haushaltsstrom-Vertrags (gleiche Attribute wie oben). Sein aktueller Preis ersetzt den Haushaltsstrom-Preis aus den Stammdaten und ist der Vergleich für den Tarif (K3) und für die Stromdirektheizung."
         }
       },
       "controls": {
@@ -169,7 +175,7 @@
           },
           "cost": {
             "name": "Kosten",
-            "description": "Preise brutto. Der Arbeitspreis wird aus dem Energie-Dashboard vorgeschlagen, wenn der Stromzähler der Wärmepumpe dort eingetragen ist.",
+            "description": "Preise brutto. Der Arbeitspreis wird aus dem Energie-Dashboard vorgeschlagen, wenn der Stromzähler der Wärmepumpe dort eingetragen ist. Ist in der Einrichtung (Schritt „Tarif“) ein Vertrags-Sensor zugeordnet, gelten dessen Werte statt der unten genannten Felder. Die Felder bleiben gespeichert und sichtbar, werden aber nicht gelesen.",
             "data": {
               "tariff_price": "Arbeitspreis Wärmepumpenstrom",
               "tariff_price_unit": "Einheit Arbeitspreis Wärmepumpenstrom",
@@ -190,15 +196,15 @@
               "compare_heating_systems": "Wärmepreise anderer Heizsysteme vergleichen"
             },
             "data_description": {
-              "tariff_price": "Preis je kWh für den Strom der Wärmepumpe (K1, K2).",
+              "tariff_price": "Preis je kWh für den Strom der Wärmepumpe (K1, K2). Wird nicht gelesen, solange ein Vertrags-Sensor für Wärmepumpenstrom zugeordnet ist.",
               "tariff_price_unit": "So, wie der Preis im Vertrag steht, z. B. 25 ct/kWh oder 0,25 €/kWh.",
-              "heat_pump_meter": "Eigener Zähler mit Wärmepumpentarif oder Wärmepumpe am Haushaltszähler. Am Haushaltszähler gibt es keine zusätzlichen festen Kosten.",
-              "tariff_base_fee": "Fester Betrag des Stromanbieters für den Wärmepumpentarif, unabhängig vom Verbrauch; steht im Vertrag oder auf der Stromrechnung neben dem Arbeitspreis. Leer = nicht eingetragen (Hinweis im Audit), 0 = kein Grundpreis.",
+              "heat_pump_meter": "Eigener Zähler mit Wärmepumpentarif oder Wärmepumpe am Haushaltszähler. Am Haushaltszähler gibt es keine zusätzlichen festen Kosten. Wird nicht gelesen, solange ein Vertrags-Sensor für Wärmepumpenstrom zugeordnet ist.",
+              "tariff_base_fee": "Fester Betrag des Stromanbieters für den Wärmepumpentarif, unabhängig vom Verbrauch; steht im Vertrag oder auf der Stromrechnung neben dem Arbeitspreis. Leer = nicht eingetragen (Hinweis im Audit), 0 = kein Grundpreis. Wird nicht gelesen, solange ein Vertrags-Sensor für Wärmepumpenstrom zugeordnet ist.",
               "tariff_base_fee_period": "So, wie der Betrag im Vertrag steht. Das Audit rechnet auf das Jahr um.",
-              "meter_fee": "Miete für den eigenen Zähler der Wärmepumpe, vom Messstellenbetreiber (oft der Netzbetreiber); steht auf der Stromrechnung oder einer eigenen Rechnung. Leer = nicht eingetragen, 0 = keine.",
+              "meter_fee": "Miete für den eigenen Zähler der Wärmepumpe, vom Messstellenbetreiber (oft der Netzbetreiber); steht auf der Stromrechnung oder einer eigenen Rechnung. Leer = nicht eingetragen, 0 = keine. Wird nicht gelesen, solange ein Vertrags-Sensor für Wärmepumpenstrom zugeordnet ist.",
               "meter_fee_period": "So, wie der Betrag auf der Rechnung steht. Das Audit rechnet auf das Jahr um.",
               "reduced_grid_fee": "Nur mit eigenem Zähler: Ihr Wärmepumpentarif enthält das reduzierte Netzentgelt für steuerbare Verbrauchseinrichtungen (steht im Vertrag oder auf der Rechnung). Das Audit weist dann in K3 darauf hin, dass es beim Zusammenlegen der Zähler entfiele.",
-              "household_price": "Zum Vergleich: lohnt der eigene Wärmepumpentarif (K3)? Ergibt auch die Vergleichslinie Stromdirektheizung.",
+              "household_price": "Zum Vergleich: lohnt der eigene Wärmepumpentarif (K3)? Ergibt auch die Vergleichslinie Stromdirektheizung. Wird nicht gelesen, solange ein Vertrags-Sensor für Haushaltsstrom zugeordnet ist.",
               "household_price_unit": "So, wie der Preis im Vertrag steht.",
               "previous_heating_system": "Womit vorher geheizt wurde; bei einem Neubau „Keine“. Für dieses System gilt der Nutzungsgrad unten.",
               "previous_consumption": "Jahresverbrauch so, wie er auf der letzten Abrechnung steht. Damit werden feste Kosten verteilt, solange die Hochrechnung (K2) noch nicht möglich ist.",
