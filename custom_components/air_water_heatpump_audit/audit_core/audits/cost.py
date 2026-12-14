@@ -42,7 +42,7 @@ def _scale(master: dict) -> dict:
 def _annual(ctx: Context):
     persons = hh.persons_mean(ctx.persons, hh.local_dates(ctx.section_start, ctx.end, ctx.tz)) if ctx.persons else None
     return k1.check_annual_cost(ctx.year_rows, ctx.outdoor_daily, ctx.day_costs, ctx.master, ctx.tz,
-                                ctx.section_start, persons, ctx.price_note)
+                                ctx.section_start, persons, ctx.price_note, ctx.skip_unpriced_days)
 
 
 def _heaters(ctx: Context):

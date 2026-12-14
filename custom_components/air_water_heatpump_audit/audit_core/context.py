@@ -350,6 +350,13 @@ class Context:
                 "Arbeitspreis.")
 
     @cached_property
+    def skip_unpriced_days(self) -> bool:
+        """K2 lässt Tage ohne Arbeitspreis aus, wenn ein brauchbarer Vertrags-Sensor der Wärmepumpe den Preis liefert
+        (Spezifikation 7.4); mit dynamischem Preis oder ohne Vertrags-Rolle gilt das nicht."""
+        contract = self.contracts.get(ct.ROLE_HEAT_PUMP)
+        return contract is not None and not contract.error and not self.s["price_signal"]
+
+    @cached_property
     def tariff_note(self) -> str | None:
         """Grund, warum K3 ohne Preis aus Vertrags-Sensoren nicht rechnet; None = kein Vertrags-Problem."""
         errors = self.master.get("contract_errors") or {}

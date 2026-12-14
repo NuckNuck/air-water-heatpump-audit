@@ -169,6 +169,49 @@ class PricePerDayTest(unittest.TestCase):
         self.assertAlmostEqual(k2["details"]["mean_price_ct"], 100 * expected, delta=0.1)
 
 
+class AnnualCostUnpricedDaysTest(unittest.TestCase):
+    """K2 rechnet mit Vertrags-Sensor nur über Tage mit Preis; die ausgelassenen Tage stehen im Text (7.4)."""
+
+    def test_days_before_first_price_are_left_out_and_counted(self):
+        contracts = {ct.ROLE_HEAT_PUMP: raw(schedule=[entry(BEFORE[9], 0.30)])}  # 10 Statistik-Tage davor ohne Preis
+        k2 = check(report(contracts, statistics=stats()), "K2")
+        self.assertEqual(k2["verdict"], INFO)
+        self.assertEqual(k2["details"]["days_without_price"], 10)
+        self.assertEqual(k2["details"]["days"], 20)  # 10 Statistik-Tage + 10 Tage im Fenster
+        self.assertIn("10 Tage vor Vertragsbeginn nicht eingerechnet", k2["text"])
+        self.assertAlmostEqual(k2["details"]["mean_price_ct"], 30.0, delta=0.05)
+
+    def test_all_days_priced_gives_zero_and_no_text(self):
+        k2 = check(report({ct.ROLE_HEAT_PUMP: raw()}, statistics=stats()), "K2")
+        self.assertEqual((k2["verdict"], k2["details"]["days_without_price"]), (INFO, 0))
+        self.assertNotIn("Vertragsbeginn", k2["text"])
+
+    def test_too_few_remaining_days_stay_not_assessable(self):
+        contracts = {ct.ROLE_HEAT_PUMP: raw(schedule=[entry("2026-01-12", 0.30)])}
+        k2 = check(report(contracts), "K2")  # 3 Tage mit Preis, 7 ohne
+        self.assertEqual(k2["verdict"], NOT_ASSESSABLE)
+        self.assertIn("7 Tage vor Vertragsbeginn nicht eingerechnet", k2["text"])
+
+    def test_k1_and_timeline_unchanged(self):
+        contracts = {ct.ROLE_HEAT_PUMP: raw(schedule=[entry("2026-01-12", 0.30)])}
+        self.assertEqual(check(report(contracts), "K1")["verdict"], NOT_ASSESSABLE)
+        self.assertIn("12.01.2026", check(report(contracts), "K1")["text"])
+
+    def test_skipping_only_with_usable_contract_without_price_signal(self):
+        self.assertTrue(context({ct.ROLE_HEAT_PUMP: raw()}).skip_unpriced_days)
+        self.assertFalse(context({ct.ROLE_HEAT_PUMP: raw(state="unavailable")}).skip_unpriced_days)
+        self.assertFalse(context({ct.ROLE_HEAT_PUMP: raw()}, series=SERIES | {"price_signal": [(syn.START, 0.4)]})
+                         .skip_unpriced_days)
+        self.assertFalse(context().skip_unpriced_days)
+
+    def test_without_contract_unpriced_days_still_block_k2(self):
+        rows = [{"day": f"2026-02-{d:02d}", "electricity_kwh": 10.0, "heat_kwh": 30.0} for d in range(1, 15)]
+        costs = {r["day"]: None for r in rows}
+        r = k1.check_annual_cost(rows, [(0, 0.0)], costs, {"heating_degree_days": 3500}, TZ, 0)
+        self.assertEqual(r.verdict, NOT_ASSESSABLE)
+        self.assertIn("Stammdaten fehlen", r.text)
+
+
 class FixedCostsTest(unittest.TestCase):
     def test_fixed_costs_come_from_contract_and_count_as_own_meter(self):
         fixed = k1.fixed_costs(context({ct.ROLE_HEAT_PUMP: raw(fixed=250.0)}).master, 5000.0)

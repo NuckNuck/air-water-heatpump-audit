@@ -18,6 +18,10 @@ Nebenversion (0.x.0) Namen, Entitäten oder Einstellungen ändern.
   Rolle gespeichert, werden aber nicht gelesen; die Beschreibung sagt das. Ist ein Sensor nicht verfügbar oder verletzt er
   den Vertrag, sind die Kostenprüfungen „nicht bewertbar“ und nennen den Grund; es gibt keinen Rückfall auf die
   Anlagendaten, das Log warnt einmal je Sensor.
+- **K2 mit Vertrags-Sensor rechnet nur über Tage mit Preis:** Tage vor dem ersten Stichtag des Vertrags fallen aus der
+  Hochrechnung heraus; der Text nennt ihre Zahl („12 Tage vor Vertragsbeginn nicht eingerechnet“), `details` enthält
+  `days_without_price`. Reichen die übrigen Tage nicht für die Hochrechnung, bleibt K2 „nicht bewertbar“. K1 und der
+  Zeitstrahl bleiben unverändert.
 - **K2 veröffentlicht die Kennwerte der Stromhochrechnung** (#56): Die Attribute `details` der Prüfung K2 enthalten
   `electricity_base_wh_day` (Grundlast in Wh je Tag), `electricity_wh_per_degree_day` (Strom in Wh je Gradtag),
   beide als ganze Zahlen, und `annual_degree_days` (die verwendeten Jahres-Gradtage). Wh als ganze Zahlen bleiben
