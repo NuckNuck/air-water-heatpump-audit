@@ -223,9 +223,10 @@ Attribut `energy_type` = `electricity`, Attribut `price_schedule` mit `valid_fro
   Stromdirektheizung).
 - Die Felder in den Anlagendaten bleiben gespeichert und sichtbar, werden aber nicht gelesen, solange die Rolle gesetzt ist.
 - Ist ein zugeordneter Sensor nicht verfügbar oder erfüllt er den Vertrag nicht, gibt es **keinen Rückfall** auf die
-  Anlagendaten: Die Kostenprüfungen sind „nicht bewertbar“ und nennen den Grund, das Log warnt einmal je Sensor. Das
-  gilt auch für Tage vor dem ersten Preis im Vertrag. K2 rechnet über alle Tage inklusive Statistik-Tage und ist
-  deshalb nicht bewertbar, solange ein solcher Tag dabei ist.
+  Anlagendaten: Die Kostenprüfungen sind „nicht bewertbar“ und nennen den Grund, das Log warnt einmal je Sensor.
+- Tage vor dem ersten Preis im Vertrag haben keine Kosten: K1 ist „nicht bewertbar“, solange sie zu den letzten 7 Tagen
+  gehören. K2 rechnet nur über Tage mit Preis und nennt die Zahl der ausgelassenen Tage („12 Tage vor Vertragsbeginn
+  nicht eingerechnet“); reichen die übrigen Tage nicht für die Hochrechnung (14 Tage), bleibt K2 „nicht bewertbar“.
 
 
 ### Was bringt eine Aktion?

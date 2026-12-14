@@ -298,17 +298,28 @@ def project_year(rows: list[dict], outdoor: Series, tz: str, year_degree_days: f
 
 
 def check_annual_cost(rows: list[dict], outdoor: Series, costs: dict[str, float | None], master: dict, tz: str,
-                      since: float, persons_mean: float | None = None, price_note: str | None = None) -> CheckResult:
+                      since: float, persons_mean: float | None = None, price_note: str | None = None,
+                      skip_unpriced: bool = False) -> CheckResult:
     """K2: Hochrechnung aufs Jahr über die Gradtage des Standorts, mit Vergleich zum früheren Brennstoff. Mit
-    Wohnfläche und Personen dazu Verbrauch je m² (mit Klasse des Energieausweises) und Kosten je Person."""
+    Wohnfläche und Personen dazu Verbrauch je m² (mit Klasse des Energieausweises) und Kosten je Person.
+
+    `skip_unpriced`: Tage ohne Arbeitspreis (vor dem ersten Stichtag eines Vertrags-Sensors, Spezifikation 7.4) fallen
+    aus der Hochrechnung heraus; ihre Zahl steht im Text und in `days_without_price`. Reichen die übrigen Tage nicht,
+    bleibt K2 nicht bewertbar."""
     key = ("K2", "annual_cost")
+    skipped = 0
+    if skip_unpriced:
+        priced = [r for r in rows if costs.get(r["day"]) is not None]
+        skipped, rows = len(rows) - len(priced), priced
+    skipped_text = f" {count(skipped, 'Tag', 'Tage')} vor Vertragsbeginn nicht eingerechnet." if skipped else ""
     prog = progress(len(rows), PROJECTION_MIN_DAYS, "days", FULL_DAYS, since)
     year_dd = master.get("heating_degree_days")
     if not year_dd:
         return CheckResult(*key, NOT_ASSESSABLE, text="Stammdaten fehlen: Gradtage des Standorts.", origin=SOURCED)
     if len(rows) < PROJECTION_EARLY_DAYS:
         return CheckResult(*key, NOT_ASSESSABLE, text=f"{count(len(rows), 'gültiger Tag', 'gültige Tage')}, "
-                           f"vorläufiges Urteil ab {PROJECTION_EARLY_DAYS:.0f}.", origin=SOURCED, progress=prog)
+                           f"vorläufiges Urteil ab {PROJECTION_EARLY_DAYS:.0f}.{skipped_text}", origin=SOURCED,
+                           progress=prog)
     year = project_year(rows, outdoor, tz, float(year_dd))
     day_costs = [costs.get(r["day"]) for r in rows]
     if year is None:  # genug Tage, aber zu wenige mit Außentemperatur
@@ -325,7 +336,10 @@ def check_annual_cost(rows: list[dict], outdoor: Series, costs: dict[str, float 
             f"(aus {count(year['days'], 'Tag', 'Tagen')}, {num(year['degree_days'], '.0f')} von "
             f"{num(float(year_dd), ',.0f')} Gradtagen im Jahr")
     text += ")." if year["method"] == "fit" else "; grob, die Tage waren sich zu ähnlich)."
+    text += skipped_text
     details = year | {"cost_eur": round(cost), "mean_price_ct": round(100 * mean_price, 1)}
+    if skip_unpriced:
+        details["days_without_price"] = skipped
     reference = reference_heat_price(master)
     if reference is not None:
         ref_cost = year["heat_kwh"] * reference

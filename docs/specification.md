@@ -657,9 +657,13 @@ Preis gerechnet. Mit den Stammdaten wirkt eine Preisänderung rückwirkend auf d
   Arbeitspreis (`state`). Das Stammdatum wird nicht gelesen.
 - **`price_signal`** hat für den Arbeitspreis Vorrang vor `heat_pump_contract` (wie vor `tariff_price`); die festen
   Kosten kommen trotzdem aus dem Vertrag.
-- **Kein Preis an einem Tag** (vor dem ersten Eintrag mit Preis): Der Tag hat keine Kosten. K1 und K2 sind dann wie bei
-  fehlendem Preis „nicht bewertbar“, der Text nennt Sensor und Datum des ersten Preises. K2 rechnet über alle Tage
-  einschließlich der Statistik-Tage und ist deshalb nicht bewertbar, solange ein Tag ohne Preis dabei ist.
+- **Kein Preis an einem Tag** (vor dem ersten Eintrag mit Preis): Der Tag hat keine Kosten. K1 (letzte 7 gültige Tage)
+  ist dann wie bei fehlendem Preis „nicht bewertbar“, der Text nennt Sensor und Datum des ersten Preises; im Zeitstrahl
+  hat der Tag keinen Wärmepreis. K2 (Hochrechnung) rechnet nur über die Tage mit Preis: Tage vor dem ersten Stichtag
+  fallen aus der Hochrechnung heraus, der Text nennt ihre Zahl („12 Tage vor Vertragsbeginn nicht eingerechnet“) und
+  `details.days_without_price` enthält sie. Reichen die übrigen Tage nicht für die Hochrechnung (14 Tage, 7.2), bleibt K2
+  „nicht bewertbar“. Das gilt nur mit brauchbarem Vertrags-Sensor und ohne `price_signal`; Jahreswärme (7.1) und Wirkung
+  (1.10) rechnen weiter über alle Tage.
 - **Sensor fehlt, ist `unavailable` oder verletzt den Vertrag** (Pflichtattribut fehlt, falsche Einheit, falscher
   `energy_type`, ungültiger Eintrag in `price_schedule`): kein Rückfall auf die Stammdaten. Alle Tage haben keine Kosten,
   K1, K2 und K3 sind „nicht bewertbar“ mit dem Grund im Text, auch mit `price_signal`; die festen Kosten gelten als
